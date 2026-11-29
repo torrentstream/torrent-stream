@@ -2,7 +2,7 @@
 
 import { Check, Pencil, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import {
 	addProfile,
 	editProfile,
@@ -76,6 +76,7 @@ type Editing = { mode: "add" } | { mode: "edit"; profile: Profile } | null;
 
 export function ProfileDialog() {
 	const { pickerOpen, pickerRequired, setPickerOpen } = useProfiles();
+	const popup = useRef<HTMLDivElement>(null);
 	return (
 		<Dialog
 			open={pickerOpen}
@@ -83,6 +84,10 @@ export function ProfileDialog() {
 			onOpenChange={setPickerOpen}
 		>
 			<DialogContent
+				ref={popup}
+				// The first profile only for the keyboard: opened by a click or with
+				// the page, it would look chosen.
+				initialFocus={(type) => type === "keyboard" || popup.current}
 				showCloseButton={!pickerRequired}
 				className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
 			>
