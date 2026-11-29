@@ -3,13 +3,14 @@
 import { Play } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useLanguage } from "@/components/language-provider";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { StremioStream } from "@/lib/search/stremio";
 import { LoadError } from "./load-state";
+import type { StreamList } from "./title-playback";
 
 const VideoPlayer = dynamic(() => import("./video-player"), {
 	ssr: false,
@@ -70,16 +71,15 @@ export function StreamPicker({
 	data,
 	error,
 	retry,
-	title,
+	onPlay,
 }: {
 	imdbId?: string | null;
-	data?: { streams: StremioStream[]; subtitleError?: string };
+	data?: StreamList;
 	error?: Error;
 	retry: () => void;
-	title: string;
+	onPlay: (stream: StremioStream) => void;
 }) {
 	const { t } = useLanguage();
-	const [selected, setSelected] = useState<StremioStream | null>(null);
 	const streams = data?.streams.filter((stream) => stream.url) || [];
 	if (!imdbId)
 		return (
@@ -91,13 +91,6 @@ export function StreamPicker({
 		);
 	return (
 		<>
-			{selected && (
-				<PlayerOverlay
-					stream={selected}
-					title={title}
-					onClose={() => setSelected(null)}
-				/>
-			)}
 			<div className={headingClass}>
 				<h2 className="text-xl font-semibold">{t("Streams")}</h2>
 				{data && <Badge variant="secondary">{streams.length}</Badge>}
@@ -139,7 +132,7 @@ export function StreamPicker({
 							<button
 								type="button"
 								key={stream.url}
-								onClick={() => setSelected(stream)}
+								onClick={() => onPlay(stream)}
 								className={`group ${cardClass} text-left transition duration-300 hover:border-foreground/30 hover:bg-accent/50`}
 							>
 								<span
@@ -176,15 +169,18 @@ export function StreamPicker({
 	);
 }
 
-function PlayerOverlay({
-	stream,
-	title,
-	onClose,
-}: {
-	stream: StremioStream;
-	title: string;
-	onClose: () => void;
+/** The player, full screen over the page. */
+export function PlayerOverlay({
+	playerKey,
+	...props
+}: ComponentProps<typeof VideoPlayer> & {
+	/**
+	 * A new player for each value, so nothing of the last one carries over;
+	 * the same one while its stream is found.
+	 */
+	playerKey: string;
 }) {
+	const { title, onClose } = props;
 	const { t } = useLanguage();
 	const dialogRef = useRef<HTMLDialogElement>(null);
 	useEffect(() => {
@@ -211,7 +207,7 @@ function PlayerOverlay({
 			className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-black p-0 text-white backdrop:bg-black open:flex open:flex-col"
 		>
 			<div className="player-surface min-h-0 flex-1">
-				<VideoPlayer stream={stream} title={title} onClose={onClose} />
+				<VideoPlayer key={playerKey} {...props} />
 			</div>
 		</dialog>,
 		document.body,
