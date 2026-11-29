@@ -36,8 +36,7 @@ export async function GET(
 	}
 
 	const torrent = await getOrAddTorrent(
-		torrentRequest.uri,
-		torrentRequest.provider,
+		torrentRequest,
 		request.nextUrl.searchParams.get("prepare") === "1"
 			? metadataDeadline
 			: undefined,

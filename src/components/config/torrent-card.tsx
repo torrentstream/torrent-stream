@@ -11,7 +11,7 @@ export function TorrentCard({
 }) {
 	const { t } = useLanguage();
 	return (
-		<Section title={t("Torrent client")}>
+		<Section title={t("Torrents")}>
 			<div className="grid gap-4 sm:grid-cols-2">
 				<SpeedField
 					label={t("Download limit")}

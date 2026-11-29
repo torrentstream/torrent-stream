@@ -5,6 +5,8 @@ export interface Snapshot {
 	revision: string;
 	warning?: string;
 	providerOptions: ProviderOption[];
+	/** The profile the settings are for. */
+	profileId?: string;
 }
 
 export interface ProviderOption {

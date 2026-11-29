@@ -1,9 +1,17 @@
 "use server";
 
-import { getRuntimeConfig, saveRuntimeConfig } from "@/lib/config/runtime";
+import {
+	currentProfileId,
+	getRuntimeConfig,
+	saveRuntimeConfig,
+	withProfile,
+} from "@/lib/config/runtime";
 import { parseRuntimeConfig, type RuntimeConfig } from "@/lib/config/schema";
 import { decryptText } from "@/lib/encryption";
 import { getReadableSize } from "@/lib/media/file";
+import { withRequestProfile } from "@/lib/profiles/request";
+import { getProfile } from "@/lib/profiles/storage";
+import { isProfileId } from "@/lib/profiles/watch";
 import { getProviderName, providers } from "@/lib/search/provider-registry";
 import {
 	clearProviderStatuses,
@@ -17,6 +25,7 @@ import {
 	destroyTorrent,
 	getSeedStats,
 	getStreams,
+	getTorrentAccount,
 	getTorrentByUri,
 	getTorrentProvider,
 } from "@/lib/torrent/streams";
@@ -35,7 +44,8 @@ export interface TorrentStats {
 		downloadSpeed: string;
 		uploadSpeed: string;
 		seeding: boolean;
-		ratio?: string;
+		/** The tracker account it was found with, for trackers with a login. */
+		account?: string;
 		historicalSpeeds: {
 			date: Date;
 			download: number;
@@ -83,7 +93,7 @@ export async function getTorrents(): Promise<TorrentStats> {
 					downloadSpeed: info.readableDownloadSpeed,
 					uploadSpeed: info.readableUploadSpeed,
 					seeding: seed?.seeding ?? false,
-					ratio: seed?.ratio.toFixed(2),
+					account: getTorrentAccount(torrent),
 					historicalSpeeds: info.historicalSpeeds,
 					files: info.files
 						.filter((file) => file.streamed)
@@ -106,6 +116,11 @@ export async function getTorrents(): Promise<TorrentStats> {
 			getRuntimeConfig().config.storage.mode === "file" &&
 			getRuntimeConfig().config.storage.keepFiles,
 	};
+}
+
+/** The number of torrents the client has, for the menu. */
+export async function getTorrentCount() {
+	return getTorrentClient().torrents.filter((torrent) => torrent.ready).length;
 }
 
 export async function getPlaybackStats(uri: string, fileIndex: number) {
@@ -136,19 +151,32 @@ export async function removeTorrent(
 	await destroyTorrent(torrent, deleteFiles);
 }
 
+/** The server's settings, with those of the browser's profile. */
 export async function getConfiguration() {
-	return {
+	return withRequestProfile(async () => ({
 		...getRuntimeConfig(),
+		/** The profile these settings are for. */
+		profileId: currentProfileId(),
 		providerOptions: providers.map((provider) => ({
 			id: provider.id,
 			name: provider.name,
 			trackers: provider.trackers,
 		})),
-	};
+	}));
 }
 
-export async function getProviderStatus() {
-	return getProviderStatuses();
+/**
+ * The settings of the profile a page is for: given by the page, as another
+ * tab may have switched this browser's profile since.
+ */
+function withPageProfile<T>(profileId: unknown, run: () => T) {
+	if (!isProfileId(profileId) || !getProfile(profileId))
+		throw new Error("Unknown profile.");
+	return withProfile(profileId, run);
+}
+
+export async function getProviderStatus(profileId: unknown) {
+	return withPageProfile(profileId, () => getProviderStatuses());
 }
 
 export type SaveConfigurationResult =
@@ -166,9 +194,20 @@ export type SaveConfigurationResult =
 	  };
 
 export async function saveConfiguration(
+	profileId: unknown,
 	value: unknown,
 	expectedRevision: string,
 	confirmRestart = false,
+): Promise<SaveConfigurationResult> {
+	return withPageProfile(profileId, () =>
+		save(value, expectedRevision, confirmRestart),
+	);
+}
+
+async function save(
+	value: unknown,
+	expectedRevision: string,
+	confirmRestart: boolean,
 ): Promise<SaveConfigurationResult> {
 	const next = parseRuntimeConfig(value);
 	const previous = getRuntimeConfig();

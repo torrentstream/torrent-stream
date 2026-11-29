@@ -1,6 +1,7 @@
 import useSWR from "swr";
 import { getProviderStatus } from "@/app/actions";
 import { useLanguage } from "@/components/language-provider";
+import { useProfiles } from "@/components/profiles/profile-provider";
 import type { ProviderId } from "@/lib/config/schema";
 
 /**
@@ -11,7 +12,11 @@ import type { ProviderId } from "@/lib/config/schema";
  */
 export function ProviderStatusLine({ provider }: { provider: ProviderId }) {
 	const { t } = useLanguage();
-	const { data } = useSWR("provider-status", getProviderStatus);
+	// The page's profile is fixed: switching profile loads the page again.
+	const { profile } = useProfiles();
+	const { data } = useSWR(profile ? "provider-status" : null, () =>
+		getProviderStatus(profile?.id),
+	);
 
 	const { search, seedCheck } = data?.[provider] ?? {};
 	if (!search && !seedCheck) return null;

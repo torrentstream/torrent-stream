@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+	createDefaultRuntimeConfig,
+	parseRuntimeConfig,
+	profileSettings,
+	serverSettings,
+} from "./schema";
+
+describe("server and profile settings", () => {
+	it("split the settings in effect into the server's and a profile's", () => {
+		const config = createDefaultRuntimeConfig();
+		assert.deepEqual(Object.keys(serverSettings(config)).sort(), [
+			"storage",
+			"torrent",
+		]);
+		const profile = profileSettings(config);
+		assert.equal("storage" in profile, false);
+		assert.equal("torrent" in profile, false);
+		assert.deepEqual(Object.keys(profile).sort(), [
+			"language",
+			"opensubtitles",
+			"providers",
+			"search",
+			"tmdbApiKey",
+		]);
+	});
+
+	it("put back together, give the same settings", () => {
+		const config = parseRuntimeConfig({
+			language: "hu",
+			storage: { mode: "file", path: "/media" },
+			search: { languages: ["hu"] },
+		});
+		assert.deepEqual(
+			parseRuntimeConfig({
+				...profileSettings(config),
+				...serverSettings(config),
+			}),
+			config,
+		);
+	});
+
+	it("keeps a known language and falls back to English", () => {
+		assert.equal(parseRuntimeConfig({ language: "hu" }).language, "hu");
+		assert.equal(parseRuntimeConfig({ language: "de" }).language, "en");
+		assert.equal(parseRuntimeConfig({}).language, "en");
+	});
+});

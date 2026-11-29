@@ -5,6 +5,7 @@ import { logger } from "@/lib/logging/logger";
 import { getTorrentClient } from "./clients";
 import { seedRecords } from "./persistence";
 import { waitForReady, withTimeout } from "./ready";
+import type { TorrentRequest } from "./request";
 import {
 	getTorrentByUri,
 	registerStream,
@@ -43,7 +44,7 @@ function getPendingAdd(uri: string) {
 	return undefined;
 }
 
-function startAdd(uri: string, provider?: string) {
+function startAdd({ uri, provider, account }: TorrentRequest) {
 	const client = getTorrentClient();
 	const storage = getRuntimeConfig().config.storage;
 	const added = client.add(uri, {
@@ -77,7 +78,7 @@ function startAdd(uri: string, provider?: string) {
 		ready: wait.ready.then((result) => {
 			clearTimeout(deadline);
 			if (pendingAdds.get(uri) === pending) pendingAdds.delete(uri);
-			if (result !== "failed") registerTorrent(result, provider, uri);
+			if (result !== "failed") registerTorrent(result, provider, uri, account);
 			return result;
 		}),
 	};
@@ -92,10 +93,10 @@ function startAdd(uri: string, provider?: string) {
  * means the torrent could not be added and nothing is loading any more.
  */
 export function getOrAddTorrent(
-	uri: string,
-	provider?: string,
+	request: TorrentRequest,
 	addTimeout = getRuntimeConfig().config.torrent.addTimeout,
 ) {
+	const { uri } = request;
 	const registered = getTorrentByUri(uri);
 	if (registered) {
 		// Restart the idle countdown so the torrent cannot be removed while this
@@ -104,7 +105,7 @@ export function getOrAddTorrent(
 		return Promise.resolve<Torrent | "pending" | "failed">(registered);
 	}
 
-	const { ready } = getPendingAdd(uri) ?? startAdd(uri, provider);
+	const { ready } = getPendingAdd(uri) ?? startAdd(request);
 	return withTimeout(ready, addTimeout);
 }
 

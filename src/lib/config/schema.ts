@@ -1,5 +1,7 @@
+import { type Language, parseLanguage } from "../i18n";
 import { TorrentFormat } from "../media/format";
 import { supportedLanguages } from "../media/language";
+import { type AutoplayQuality, autoplayQualities } from "../search/autoplay";
 
 export const providerIds = [
 	"ncore",
@@ -50,7 +52,13 @@ export type RuntimeProviders = {
 
 export type ProviderId = keyof RuntimeProviders;
 
+/**
+ * The settings in effect: the server's (storage and torrent client) with
+ * one profile's (everything else).
+ */
 export interface RuntimeConfig {
+	/** The interface language of the profile. */
+	language: Language;
 	storage: {
 		mode: TorrentStorageMode;
 		path: string;
@@ -71,6 +79,12 @@ export interface RuntimeConfig {
 		languages: string[];
 		sortPriority: SearchSortCriterion[];
 		providerOrder: ProviderId[];
+		/** The highest quality "Start watching" picks on its own. */
+		autoplayMaxQuality: AutoplayQuality;
+		/** Whether auto-play may pick HDR and Dolby Vision releases. */
+		autoplayHdr: boolean;
+		/** Whether auto-play may pick remuxes. */
+		autoplayRemux: boolean;
 	};
 	tmdbApiKey: string;
 	opensubtitles: {
@@ -82,8 +96,25 @@ export interface RuntimeConfig {
 	providers: RuntimeProviders;
 }
 
+/** Settings shared by every profile: where and how torrents are kept. */
+export type ServerSettings = Pick<RuntimeConfig, "storage" | "torrent">;
+/** Settings each profile has its own of. */
+export type ProfileSettings = Omit<RuntimeConfig, keyof ServerSettings>;
+
+export const serverSettings = ({
+	storage,
+	torrent,
+}: RuntimeConfig): ServerSettings => ({ storage, torrent });
+
+export const profileSettings = ({
+	storage: _storage,
+	torrent: _torrent,
+	...profile
+}: RuntimeConfig): ProfileSettings => profile;
+
 export function createDefaultRuntimeConfig(): RuntimeConfig {
 	return {
+		language: "en",
 		storage: {
 			mode: "memory",
 			path: "/data",
@@ -104,6 +135,9 @@ export function createDefaultRuntimeConfig(): RuntimeConfig {
 			languages: ["en", "hu"],
 			sortPriority: [...searchSortCriteria],
 			providerOrder: [...providerIds],
+			autoplayMaxQuality: "1080p",
+			autoplayHdr: false,
+			autoplayRemux: false,
 		},
 		tmdbApiKey: "",
 		opensubtitles: {
@@ -276,6 +310,7 @@ export function parseRuntimeConfig(value: unknown): RuntimeConfig {
 			})
 		: [...defaults.providers.torznab.feeds];
 	return {
+		language: parseLanguage(root.language),
 		storage: {
 			mode:
 				storage.mode === "memory" || storage.mode === "file"
@@ -326,6 +361,16 @@ export function parseRuntimeConfig(value: unknown): RuntimeConfig {
 			languages: parsedLanguages,
 			sortPriority,
 			providerOrder,
+			autoplayMaxQuality: autoplayQualities.includes(
+				search.autoplayMaxQuality as AutoplayQuality,
+			)
+				? (search.autoplayMaxQuality as AutoplayQuality)
+				: defaults.search.autoplayMaxQuality,
+			autoplayHdr: boolean(search.autoplayHdr, defaults.search.autoplayHdr),
+			autoplayRemux: boolean(
+				search.autoplayRemux,
+				defaults.search.autoplayRemux,
+			),
 		},
 		tmdbApiKey: string(root.tmdbApiKey, "").trim(),
 		opensubtitles: {
@@ -337,13 +382,13 @@ export function parseRuntimeConfig(value: unknown): RuntimeConfig {
 		providers: {
 			ncore: {
 				enabled: boolean(ncore.enabled, defaults.providers.ncore.enabled),
-				username: string(ncore.username, defaults.providers.ncore.username),
+				username: string(ncore.username, "").trim(),
 				password: string(ncore.password, defaults.providers.ncore.password),
 				seeding: boolean(ncore.seeding, defaults.providers.ncore.seeding),
 			},
 			insane: {
 				enabled: boolean(insane.enabled, defaults.providers.insane.enabled),
-				username: string(insane.username, defaults.providers.insane.username),
+				username: string(insane.username, "").trim(),
 				password: string(insane.password, defaults.providers.insane.password),
 				seeding: boolean(insane.seeding, defaults.providers.insane.seeding),
 			},
@@ -358,12 +403,4 @@ export function parseRuntimeConfig(value: unknown): RuntimeConfig {
 
 export function isProviderEnabled(config: RuntimeConfig, provider: ProviderId) {
 	return config.providers[provider].enabled;
-}
-
-export function isProviderSeedingEnabled(
-	config: RuntimeConfig,
-	provider: ProviderId,
-) {
-	const providerConfig = config.providers[provider];
-	return "seeding" in providerConfig && providerConfig.seeding;
 }

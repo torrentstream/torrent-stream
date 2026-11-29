@@ -4,6 +4,7 @@ import { Check, Copy, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { type Dispatch, type SetStateAction, useRef, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
+import { useProfiles } from "@/components/profiles/profile-provider";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -51,6 +52,9 @@ export function InstallDialog({
 	host: string;
 }) {
 	const { t } = useLanguage();
+	// The add-on of this browser's profile, with its settings.
+	const { profile } = useProfiles();
+	const addonPath = `/api/addon/${profile?.id}/manifest.json`;
 	const [authMethod, setAuthMethod] = useState<StremioAuthMethod>("key");
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
@@ -142,7 +146,7 @@ export function InstallDialog({
 			}
 
 			// Fetch the actual manifest object
-			const manifestUrl = `${protocol}//${host}/api/manifest.json`;
+			const manifestUrl = `${protocol}//${host}${addonPath}`;
 			const manifestResponse = await fetch(manifestUrl);
 
 			if (!manifestResponse.ok) {
@@ -152,7 +156,7 @@ export function InstallDialog({
 			const manifest = await manifestResponse.json();
 
 			// Prepare the addon entry with the manifest object
-			const transportUrl = `${protocol}//${host}/api/manifest.json`;
+			const transportUrl = `${protocol}//${host}${addonPath}`;
 			const newAddon = {
 				transportUrl,
 				transportName: "",
@@ -211,7 +215,7 @@ export function InstallDialog({
 	};
 
 	const handleCopy = async () => {
-		const manifestUrl = `${protocol}//${host}/api/manifest.json`;
+		const manifestUrl = `${protocol}//${host}${addonPath}`;
 
 		try {
 			if (navigator.clipboard) {
@@ -355,7 +359,7 @@ export function InstallDialog({
 					{https ? (
 						<Button
 							nativeButton={false}
-							render={<Link href={`stremio://${host}/api/manifest.json`} />}
+							render={<Link href={`stremio://${host}${addonPath}`} />}
 							className="w-full text-white transition-all bg-[#5a4cad] hover:bg-[#695dac]"
 						>
 							{t("Install Addon")}

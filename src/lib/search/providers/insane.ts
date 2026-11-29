@@ -50,8 +50,7 @@ export class InsaneProvider extends TorrentSearchProvider {
 		isLoginRedirect: (redirectUrl) => redirectUrl?.pathname === "/login.php",
 	});
 
-	async getSeedRequirements() {
-		const credentials = this.getCredentials();
+	async getSeedRequirements(credentials: SessionCredentials) {
 		const response = await this.session.fetch(
 			"https://newinsane.info/hnr.php?type=active",
 			credentials,

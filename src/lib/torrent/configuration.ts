@@ -62,9 +62,9 @@ export async function applyRuntimeTorrentConfig(previous: RuntimeConfig) {
 			);
 		} else {
 			if (data.streams.size === 0) schedulePause(torrent);
-			const enabled = isSeedingEnabled(data.provider);
+			const enabled = isSeedingEnabled(data.provider, data.account);
 			if (enabled && !data.seed) {
-				data.seed = initSeedState(torrent, data.provider);
+				data.seed = initSeedState(torrent, data.provider, data.account);
 			} else if (!enabled && data.seed) {
 				updateSeedRecord(torrent, data.seed);
 				data.seed = undefined;

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { getRuntimeConfig } from "@/lib/config/runtime";
+import { currentProfileId, getRuntimeConfig } from "@/lib/config/runtime";
 import type { StremioStream } from "@/lib/search/stremio";
 
 const API = "https://api.opensubtitles.com/api/v1";
@@ -14,10 +14,17 @@ class SubtitleError extends Error {
 		super(message);
 	}
 }
-let session:
-	| { key: string; expires: number; token: string; base: string }
-	| undefined;
+// One login per account, shared by the profiles that use it.
+const sessions = new Map<
+	string,
+	{ expires: number; token: string; base: string }
+>();
 const downloads = new Map<string, { expires: number; text: Promise<string> }>();
+const profileQuery = () => {
+	const profileId = currentProfileId();
+	return profileId ? `?profile=${profileId}` : "";
+};
+
 function credentials() {
 	const config = getRuntimeConfig().config.opensubtitles;
 	return { ...config, apiKey: config.apiKey || DEFAULT_OPENSUBTITLES_API_KEY };
@@ -57,7 +64,8 @@ async function request<T>(
 }
 async function login(config: Credentials) {
 	const key = credentialKey(config);
-	if (session?.key === key && session.expires > Date.now()) return session;
+	const current = sessions.get(key);
+	if (current && current.expires > Date.now()) return current;
 	const result = await request<{ token: string; base_url?: string }>(
 		config,
 		"login",
@@ -69,12 +77,12 @@ async function login(config: Credentials) {
 		result.base_url === "vip-api.opensubtitles.com"
 			? "https://vip-api.opensubtitles.com/api/v1"
 			: API;
-	session = {
-		key,
+	const session = {
 		expires: Date.now() + 6 * 60 * 60 * 1000,
 		token: result.token,
 		base,
 	};
+	sessions.set(key, session);
 	return session;
 }
 interface SearchResult {
@@ -126,7 +134,8 @@ export async function searchOpenSubtitles(
 				seen.add(file.file_id);
 				subtitles.push({
 					id: `opensubtitles-${file.file_id}`,
-					url: `/api/subtitles/${file.file_id}`,
+					// Downloaded with the same profile's account.
+					url: `/api/subtitles/${file.file_id}${profileQuery()}`,
 					lang: attributes.language,
 					label:
 						file.file_name || attributes.release || `Subtitle ${file.file_id}`,
@@ -163,7 +172,7 @@ async function download(
 			error instanceof SubtitleError &&
 			error.status === 401
 		) {
-			session = undefined;
+			sessions.delete(credentialKey(config));
 			return download(config, id, false);
 		}
 		throw error;
