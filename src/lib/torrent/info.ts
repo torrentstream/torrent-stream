@@ -13,6 +13,7 @@ import {
 } from "@/lib/media/file";
 import { getFormats, type TorrentFormat } from "@/lib/media/format";
 import { getInfoClient } from "./clients";
+import { fileDownloaded } from "./file-progress";
 import { getHistoricalSpeeds, getStreamedFiles, getStreams } from "./streams";
 
 const torrentInfoCache = new LRU<string, Promise<TorrentInfo | undefined>>(500);
@@ -72,6 +73,22 @@ function fetchTorrentInfo(uri: string) {
 			torrent.destroy();
 			resolve(undefined);
 		}, getRuntimeConfig().config.torrent.addTimeout);
+	});
+}
+
+/** Bytes of a file that are downloaded; see `fileDownloaded`. */
+export function getFileDownloaded(torrent: Torrent, file: TorrentFile) {
+	const { bitfield, pieces } = torrent;
+	if (torrent.destroyed || !bitfield) return 0;
+	return fileDownloaded(file, {
+		pieceLength: torrent.pieceLength,
+		lastPieceLength: torrent.lastPieceLength,
+		pieceCount: pieces.length,
+		held: (index) => {
+			const piece = pieces[index];
+			if (bitfield.get(index) || !piece) return Number.POSITIVE_INFINITY;
+			return piece.length - piece.missing;
+		},
 	});
 }
 
@@ -141,9 +158,9 @@ export class TorrentFileInfo {
 		this.path = file.path;
 		this.size = file.length;
 		this.readableSize = getReadableSize(this.size);
-		this.progress = file.progress;
+		this.downloaded = getFileDownloaded(torrent, file);
+		this.progress = this.size ? this.downloaded / this.size : 0;
 		this.readableProgress = getReadableProgress(this.progress);
-		this.downloaded = file.downloaded;
 		this.readableDownloaded = getReadableSize(this.downloaded);
 		this.formats = getFormats(this.name);
 		this.streams = getStreams(torrent).filter((stream) =>

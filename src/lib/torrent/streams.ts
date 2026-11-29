@@ -5,16 +5,18 @@ import { LRU } from "@/lib/lru";
 import { seedingAccounts } from "@/lib/search/accounts";
 import { getTorrentClient } from "./clients";
 import {
+	claimSeedRecord,
 	dropSeedRecord,
 	flushSeedRecords,
-	getSeedTotals,
-	initSeedState,
+	getUploadedTotal,
 	recordStreamedFile,
-	type SeedState,
 	seedRecords,
+	trackUploads,
+	type UploadCounter,
 	updateSeedRecord,
 } from "./persistence";
 import { type RemovalOptions, shouldDestroyStore } from "./removal";
+import type { SeedOwner } from "./seed-owner";
 import { TorrentStreamChunkStore } from "./store";
 
 export interface TorrentData {
@@ -25,7 +27,10 @@ export interface TorrentData {
 	streams: Map<string, TorrentStream>;
 	speeds: LRU<number, { date: Date; upload: number; download: number }>;
 	removalTimeout?: NodeJS.Timeout;
-	seed?: SeedState;
+	/** Whether it is seeded for its tracker account. */
+	seed: boolean;
+	/** Its upload count, for as long as it has a seed record. */
+	uploads?: UploadCounter;
 	streamedFiles: Set<string>;
 	/** When a seed requirement check first found the torrent not required. */
 	unrequiredSince?: number;
@@ -51,7 +56,7 @@ if (!global.torrentStatsInterval) {
 				download: torrent.downloadSpeed,
 				upload: torrent.uploadSpeed,
 			});
-			updateSeedRecord(torrent, data.seed);
+			updateSeedRecord(torrent, data.uploads);
 		});
 		flushSeedRecords();
 	}, 1000);
@@ -70,6 +75,9 @@ export function isSeedingEnabled(
 		)
 	);
 }
+
+export const seedsFor = (owner: SeedOwner) =>
+	isSeedingEnabled(owner.provider, owner.account);
 
 export class TorrentStream {
 	id: string;
@@ -113,7 +121,7 @@ export async function destroyTorrentInternal(
 	options: RemovalOptions = {},
 ) {
 	const data = torrentData.get(torrent);
-	if (data?.seed) updateSeedRecord(torrent, data.seed);
+	updateSeedRecord(torrent, data?.uploads);
 	flushSeedRecords(true);
 	const destroyStore = shouldDestroyStore(
 		getRuntimeConfig().config.storage,
@@ -165,12 +173,13 @@ export function scheduleRemoval(torrent: Torrent) {
 export function getSeedStats(torrent: Torrent) {
 	const data = torrentData.get(torrent);
 	if (!data?.seed) return undefined;
-	const { uploaded, downloaded } = getSeedTotals(torrent, data.seed);
-	return {
-		seeding: data.streams.size === 0,
-		uploaded,
-		downloaded,
-	};
+	return { seeding: data.streams.size === 0 };
+}
+
+/** What a torrent uploaded: over every time it was added, if that is kept. */
+export function getUploaded(torrent: Torrent) {
+	const uploads = torrentData.get(torrent)?.uploads;
+	return uploads ? getUploadedTotal(torrent, uploads) : torrent.uploaded;
 }
 
 export function getTorrentByUri(uri: string) {
@@ -194,9 +203,10 @@ export function registerTorrent(
 	const storageMode = getRuntimeConfig().config.storage.mode;
 	if (storageMode === "memory")
 		torrent.store = new TorrentStreamChunkStore(torrent);
-	const seed = isSeedingEnabled(provider, account)
-		? initSeedState(torrent, provider, account)
-		: undefined;
+	const owner = { provider, account };
+	const seed =
+		isSeedingEnabled(provider, account) &&
+		claimSeedRecord(torrent, owner, seedsFor);
 	torrentData.set(torrent, {
 		provider,
 		account,
@@ -204,6 +214,7 @@ export function registerTorrent(
 		streams: new Map(),
 		speeds: new LRU(300),
 		seed,
+		uploads: trackUploads(torrent, owner),
 		streamedFiles: new Set(seedRecords[torrent.infoHash]?.files ?? []),
 	});
 	logger.info(`Torrent added: ${torrent.name} (${torrent.infoHash})`);

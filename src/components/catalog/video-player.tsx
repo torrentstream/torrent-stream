@@ -334,10 +334,16 @@ function useProgressReports(
 		let position = 0;
 		let duration = 0;
 		let ended = false;
+		let reported: number | undefined;
 		const report = () => {
 			if (!(duration > 0)) return;
+			const at = ended ? duration : position;
+			// A player left open has nothing new to say when it pauses again or
+			// closes, and must not undo what was watched elsewhere since.
+			if (at === reported) return;
+			reported = at;
 			lastReport = Date.now();
-			callback.current?.(ended ? duration : position, duration, ended);
+			callback.current?.(at, duration, ended);
 		};
 		const onTimeUpdate = () => {
 			position = player.currentTime;

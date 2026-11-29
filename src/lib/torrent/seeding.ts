@@ -8,7 +8,7 @@ import {
 	recordSeedCheck,
 	recordSeedCheckFailure,
 } from "@/lib/search/provider-status";
-import { getTorrentClient } from "./clients";
+import { getTorrentClient, sessionAnnounceOpts } from "./clients";
 import {
 	dropSeedRecord,
 	flushSeedRecords,
@@ -160,6 +160,7 @@ export async function resumeSeedingTorrents() {
 						path: getRuntimeConfig().config.storage.path,
 						destroyStoreOnDestroy: true,
 						deselect: true,
+						getAnnounceOpts: sessionAnnounceOpts,
 					},
 					(torrent) => {
 						registerTorrent(

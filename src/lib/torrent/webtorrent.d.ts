@@ -52,6 +52,8 @@ declare module "webtorrent" {
 
 	export interface Torrent {
 		destroyed: boolean;
+		/** Which pieces are verified; missing until the metadata is known. */
+		bitfield?: { get(index: number): boolean };
 		store: ChunkStore;
 		_select(
 			start: number,
