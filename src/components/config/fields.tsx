@@ -304,6 +304,7 @@ export function Chip({
 	onDragOver,
 	onDrop,
 	onDragEnd,
+	small = false,
 	children,
 }: {
 	selected: boolean;
@@ -315,6 +316,8 @@ export function Chip({
 	onDragOver?: React.DragEventHandler<HTMLButtonElement>;
 	onDrop?: React.DragEventHandler<HTMLButtonElement>;
 	onDragEnd?: React.DragEventHandler<HTMLButtonElement>;
+	/** A compact pill for options beside another control. */
+	small?: boolean;
 	children: React.ReactNode;
 }) {
 	return (
@@ -329,9 +332,9 @@ export function Chip({
 			onDragOver={onDragOver}
 			onDrop={onDrop}
 			onDragEnd={onDragEnd}
-			className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition disabled:cursor-not-allowed ${
-				draggable ? "cursor-pointer active:cursor-grabbing " : ""
-			}${
+			className={`inline-flex items-center gap-2 rounded-full border transition disabled:cursor-not-allowed ${
+				small ? "min-h-7 px-2.5 py-0.5 text-xs" : "min-h-9 px-3 py-1.5 text-sm"
+			} ${draggable ? "cursor-pointer active:cursor-grabbing " : ""}${
 				selected
 					? "border-primary bg-primary text-primary-foreground"
 					: "hover:bg-accent"
