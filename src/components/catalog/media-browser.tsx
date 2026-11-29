@@ -49,6 +49,7 @@ function TitleCard({ title }: { title: CatalogTitle }) {
 		type,
 		id: title.id,
 		name,
+		overview: title.overview,
 	});
 	return (
 		<div className="group/watch relative min-w-0">

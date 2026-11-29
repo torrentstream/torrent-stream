@@ -100,8 +100,8 @@ export function WatchActionsDialog({
 	description?: string;
 	onMarkWatched?: () => void;
 	onMarkUnwatched?: () => void;
-	/** More about it: a page to open, or what to show instead. */
-	info?: string | (() => void);
+	/** Its page, to open. */
+	info?: string;
 	onPlay?: () => void;
 	/** Takes the title off "Continue watching", keeping its progress. */
 	onRemove?: () => void;
@@ -116,7 +116,11 @@ export function WatchActionsDialog({
 			<DialogContent>
 				<DialogHeader>
 					<DialogTitle className="pr-8 leading-snug">{title}</DialogTitle>
-					{description && <DialogDescription>{description}</DialogDescription>}
+					{description && (
+						<DialogDescription className="max-h-[40vh] overflow-y-auto">
+							{description}
+						</DialogDescription>
+					)}
 				</DialogHeader>
 				<div className="grid gap-2">
 					{onPlay && (
@@ -125,7 +129,7 @@ export function WatchActionsDialog({
 							{t("Play episode")}
 						</Button>
 					)}
-					{typeof info === "string" ? (
+					{info && (
 						<Button
 							size="lg"
 							variant="outline"
@@ -135,16 +139,9 @@ export function WatchActionsDialog({
 							<Info />
 							{t("Details")}
 						</Button>
-					) : (
-						info && (
-							<Button size="lg" variant="outline" onClick={run(info)}>
-								<Info />
-								{t("Details")}
-							</Button>
-						)
 					)}
 					{onMarkWatched && (
-						<Button size="lg" onClick={run(onMarkWatched)}>
+						<Button size="lg" variant="outline" onClick={run(onMarkWatched)}>
 							<Eye />
 							{t("Mark as watched")}
 						</Button>
