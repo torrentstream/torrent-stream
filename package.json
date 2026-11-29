@@ -2,7 +2,7 @@
 	"private": true,
 	"scripts": {
 		"dev": "tsx watch --no-deprecation src/server.ts",
-		"build": "next build && tsc --project tsconfig.server.json",
+		"build": "next build && bun build src/server.ts --target=node --format=cjs --packages=external --define process.env.NODE_ENV=process.env.NODE_ENV --outdir=dist",
 		"start": "cross-env NODE_ENV=production node --no-deprecation --expose-gc dist/server.js",
 		"lint": "biome check",
 		"typecheck": "next typegen && tsc --noEmit",
