@@ -340,6 +340,7 @@ function TitleContent({
 		id: title.id,
 		name,
 		details: title,
+		overview: title.overview,
 		onInfo: title.overview ? () => setAboutOpen(true) : undefined,
 	});
 
@@ -605,6 +606,7 @@ function EpisodeCard({
 		onMarkWatched,
 		onMarkUnwatched,
 		onPlay,
+		overview: item.overview,
 		// The whole description, as the card has room for two lines.
 		onInfo: item.overview ? () => setTextOpen(true) : undefined,
 	});

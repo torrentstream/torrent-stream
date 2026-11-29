@@ -31,6 +31,7 @@ export function useTitleWatch({
 	id,
 	name,
 	details,
+	overview,
 	onInfo,
 }: {
 	type: MediaType;
@@ -38,6 +39,8 @@ export function useTitleWatch({
 	/** Shown in its dialogs. */
 	name: string;
 	details?: TitleDetails;
+	/** Its description, shown in the long-press dialog. */
+	overview?: string;
 	/** Shows more about the title, from an info button beside its mark. */
 	onInfo?: () => void;
 }) {
@@ -78,6 +81,7 @@ export function useTitleWatch({
 		watched: progress.watched,
 		onMarkWatched: () => void markWatched().catch(() => undefined),
 		onMarkUnwatched: () => clearWatched(type, id),
+		overview,
 		onInfo,
 	});
 	return { progress, press, marks };

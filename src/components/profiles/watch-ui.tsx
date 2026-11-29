@@ -228,10 +228,13 @@ export function useWatchMarks({
 	watched,
 	onMarkWatched,
 	onMarkUnwatched,
+	overview,
 	onInfo,
 	onPlay,
 }: {
 	subject: string;
+	/** Its description, shown in the long-press dialog. */
+	overview?: string;
 	watched: boolean;
 	onMarkWatched: () => void;
 	onMarkUnwatched: () => void;
@@ -258,7 +261,7 @@ export function useWatchMarks({
 				open={open}
 				onOpenChange={setOpen}
 				title={subject}
-				info={onInfo}
+				description={overview || undefined}
 				onPlay={onPlay}
 				onMarkWatched={watched ? undefined : onMarkWatched}
 				onMarkUnwatched={watched ? onMarkUnwatched : undefined}
