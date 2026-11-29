@@ -1,5 +1,4 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { getRuntimeConfig } from "@/lib/config/runtime";
 import {
 	type CatalogResults,
 	type Episode,
@@ -20,6 +19,7 @@ import {
 	type CatalogRequest,
 	parseCatalogRequest,
 } from "@/lib/media/tmdb";
+import { requestConfig } from "@/lib/profiles/request";
 
 // Used when no personal API key is saved in Settings.
 const DEFAULT_TMDB_API_KEY = "a4d9ad8d2d072c50dc998cc0d1a508fa";
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
 	if (!catalogRequest) return errorResponse("Invalid catalog request.", 400);
 	const { type, id, season, genres, language } = catalogRequest;
 
-	const key = getRuntimeConfig().config.tmdbApiKey || DEFAULT_TMDB_API_KEY;
+	const key = (await requestConfig()).tmdbApiKey || DEFAULT_TMDB_API_KEY;
 	const cutoff = releaseCutoffDate();
 	const url = buildTmdbUrl(catalogRequest, key, cutoff);
 

@@ -1,13 +1,9 @@
 import { readFileSync } from "node:fs";
 import type { Torrent } from "webtorrent";
-import { getRuntimeConfig } from "@/lib/config/runtime";
-import {
-	isProviderEnabled,
-	isProviderSeedingEnabled,
-} from "@/lib/config/schema";
+import { getRuntimeConfig, withProfile } from "@/lib/config/runtime";
 import { logger } from "@/lib/logging/logger";
-import type { TorrentSearchProvider } from "@/lib/search/provider";
-import { providers } from "@/lib/search/provider-registry";
+import { seedingAccounts, type TrackerAccount } from "@/lib/search/accounts";
+import { getProvider } from "@/lib/search/provider-registry";
 import {
 	recordSeedCheck,
 	recordSeedCheckFailure,
@@ -36,18 +32,24 @@ declare global {
 	var seedRequirementInterval: NodeJS.Timeout | undefined;
 }
 
-async function checkProviderSeedRequirements(provider: TorrentSearchProvider) {
+/**
+ * Asks the tracker what `account` still has to seed, and removes the
+ * torrents found with it that are no longer required.
+ */
+async function checkAccountSeedRequirements(account: TrackerAccount) {
+	const provider = getProvider(account.provider);
+	if (!provider) return;
 	let requiredNames: string[];
 	try {
 		requiredNames = normalizeRequiredNames(
-			await provider.getSeedRequirements(),
+			await provider.getSeedRequirements(account),
 		);
 	} catch (error) {
 		logger.error(error);
-		recordSeedCheckFailure(provider.id, error);
+		recordSeedCheckFailure(account, error);
 		return;
 	}
-	if (!shouldCheckSeedRequirements(provider)) return;
+	if (!isSeedingEnabled(account.provider, account.username)) return;
 
 	// An empty list is a real answer: providers throw when the page they got
 	// is not the tracker's list (layout change, maintenance page, bot
@@ -58,7 +60,13 @@ async function checkProviderSeedRequirements(provider: TorrentSearchProvider) {
 	for (const torrent of getTorrentClient().torrents) {
 		const data = getTorrentData(torrent);
 		const seedRecord = seedRecords[torrent.infoHash];
-		if (data?.provider !== provider.id || !data.seed || !seedRecord) continue;
+		if (
+			data?.provider !== account.provider ||
+			data.account !== account.username ||
+			!data.seed ||
+			!seedRecord
+		)
+			continue;
 
 		const { remove, unrequiredSince } = decideSeedRemoval(
 			{
@@ -82,26 +90,23 @@ async function checkProviderSeedRequirements(provider: TorrentSearchProvider) {
 			await destroyTorrentInternal(torrent);
 		}),
 	);
-	recordSeedCheck(provider.id, {
+	recordSeedCheck(account, {
 		outcome: "checked",
 		required: requiredNames.length,
 		removed: removable.length,
 	});
 }
 
-function shouldCheckSeedRequirements(provider: TorrentSearchProvider) {
-	const config = getRuntimeConfig().config;
-	return (
-		config.storage.mode === "file" &&
-		isProviderEnabled(config, provider.id) &&
-		isProviderSeedingEnabled(config, provider.id)
-	);
-}
-
+/** One check per login, however many profiles share it. */
 async function checkSeedRequirements() {
-	const enabledProviders = providers.filter(shouldCheckSeedRequirements);
+	if (getRuntimeConfig().config.storage.mode !== "file") return;
 	await Promise.all(
-		enabledProviders.map((provider) => checkProviderSeedRequirements(provider)),
+		seedingAccounts().map((account) =>
+			// With the settings (request timeout) of a profile that uses it.
+			withProfile(account.profileId, () =>
+				checkAccountSeedRequirements(account),
+			),
+		),
 	);
 }
 
@@ -126,7 +131,7 @@ export async function resumeSeedingTorrents() {
 	const resumed: Promise<void>[] = [];
 	for (const infoHash of Object.keys(seedRecords)) {
 		const record = seedRecords[infoHash];
-		if (!isSeedingEnabled(record.provider)) continue;
+		if (!isSeedingEnabled(record.provider, record.account)) continue;
 		if (await torrentClient.get(infoHash)) continue;
 
 		let metainfo: Buffer;
@@ -157,7 +162,12 @@ export async function resumeSeedingTorrents() {
 						deselect: true,
 					},
 					(torrent) => {
-						registerTorrent(torrent, record.provider);
+						registerTorrent(
+							torrent,
+							record.provider,
+							undefined,
+							record.account,
+						);
 						schedulePause(torrent);
 						logger.info(
 							`Seeding resumed: ${torrent.name} (${torrent.infoHash})`,

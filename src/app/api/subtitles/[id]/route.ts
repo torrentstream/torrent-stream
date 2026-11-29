@@ -1,11 +1,13 @@
-import { NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
+import { withProfile } from "@/lib/config/runtime";
 import {
 	downloadOpenSubtitle,
 	subtitleErrorMessage,
 } from "@/lib/media/opensubtitles";
+import { getProfile } from "@/lib/profiles/storage";
 
 export async function GET(
-	_request: Request,
+	request: NextRequest,
 	context: RouteContext<"/api/subtitles/[id]">,
 ) {
 	const { id } = await context.params;
@@ -15,7 +17,13 @@ export async function GET(
 			{ status: 400 },
 		);
 	try {
-		return new Response(await downloadOpenSubtitle(Number(id)), {
+		// With the account of the profile that found it.
+		const profile = request.nextUrl.searchParams.get("profile") ?? undefined;
+		const subtitle = await withProfile(
+			profile && getProfile(profile) ? profile : undefined,
+			() => downloadOpenSubtitle(Number(id)),
+		);
+		return new Response(subtitle, {
 			headers: {
 				"Content-Type": "application/x-subrip; charset=utf-8",
 				"Cache-Control": "private, max-age=86400",

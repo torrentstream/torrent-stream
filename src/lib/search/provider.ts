@@ -1,5 +1,6 @@
 import type { ProviderId } from "@/lib/config/schema";
 import type { TorrentSearchResult } from "./result";
+import type { SessionCredentials } from "./session";
 
 export enum TorrentCategory {
 	Movie = "movie",
@@ -18,5 +19,6 @@ export abstract class TorrentSearchProvider {
 		episode?: number,
 	): Promise<TorrentSearchResult[]>;
 
-	abstract getSeedRequirements(): Promise<string[]>;
+	/** The torrents the tracker requires `account` to keep seeding. */
+	abstract getSeedRequirements(account: SessionCredentials): Promise<string[]>;
 }

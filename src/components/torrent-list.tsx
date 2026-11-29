@@ -6,13 +6,13 @@ import {
 	Eye,
 	File,
 	Film,
-	Gauge,
 	Globe,
 	HardDriveDownload,
 	HardDriveUpload,
 	Subtitles,
 	Trash2,
 	Upload,
+	User,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -237,12 +237,6 @@ function TorrentCard({
 						<Upload size={14} />
 						<FlipNumber>{torrent.uploadSpeed}</FlipNumber>
 					</div>
-					{torrent.ratio !== undefined && (
-						<div className="flex items-center gap-2 text-muted-foreground">
-							<Gauge size={14} />
-							<FlipNumber>{torrent.ratio}</FlipNumber>
-						</div>
-					)}
 					{showProgress && (
 						<>
 							<div className="flex items-center gap-2 text-muted-foreground">
@@ -259,6 +253,15 @@ function TorrentCard({
 						<Eye size={14} />
 						<FlipNumber>{torrent.streams}</FlipNumber>
 					</div>
+					{torrent.account && (
+						<div
+							className="flex min-w-0 items-center gap-2 text-muted-foreground"
+							title={t("Tracker account")}
+						>
+							<User size={14} className="shrink-0" />
+							<span className="truncate">{torrent.account}</span>
+						</div>
+					)}
 				</div>
 
 				<div

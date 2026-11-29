@@ -1,4 +1,6 @@
-import type { ProviderId } from "@/lib/config/schema";
+import { currentProfileId, getRuntimeConfig } from "@/lib/config/runtime";
+import { type ProviderId, providerIds } from "@/lib/config/schema";
+import { type TrackerAccount, trackerAccount } from "./accounts";
 
 export interface ProviderSearchStatus {
 	at: number;
@@ -32,49 +34,81 @@ export interface ProviderStatus {
 }
 
 declare global {
-	var providerStatusMap: Map<ProviderId, ProviderStatus> | undefined;
+	var providerSearchStatuses: Map<string, ProviderSearchStatus> | undefined;
+	var providerSeedCheckStatuses:
+		| Map<string, ProviderSeedCheckStatus>
+		| undefined;
 }
 
-if (!global.providerStatusMap) global.providerStatusMap = new Map();
+// Searches go by profile, seed checks by tracker account.
+if (!global.providerSearchStatuses) global.providerSearchStatuses = new Map();
+if (!global.providerSeedCheckStatuses)
+	global.providerSeedCheckStatuses = new Map();
+const searches = global.providerSearchStatuses;
+const seedChecks = global.providerSeedCheckStatuses;
 
-const statuses = global.providerStatusMap;
-
-function update(id: ProviderId, patch: ProviderStatus) {
-	statuses.set(id, { ...statuses.get(id), ...patch });
-}
+const searchKey = (id: string) => JSON.stringify([currentProfileId(), id]);
+const accountKey = (id: string, username: string, password: string) =>
+	JSON.stringify([id, username, password]);
 
 function errorMessage(error: unknown) {
 	return error instanceof Error ? error.message : String(error);
 }
 
 export function recordSearchSuccess(id: ProviderId, results: number) {
-	update(id, { search: { at: Date.now(), ok: true, results } });
+	searches.set(searchKey(id), { at: Date.now(), ok: true, results });
 }
 
 export function recordSearchFailure(id: ProviderId, error: unknown) {
-	update(id, {
-		search: { at: Date.now(), ok: false, message: errorMessage(error) },
+	searches.set(searchKey(id), {
+		at: Date.now(),
+		ok: false,
+		message: errorMessage(error),
 	});
 }
 
 export function recordSeedCheck(
-	id: ProviderId,
+	{ provider, username, password }: TrackerAccount,
 	status: Omit<ProviderSeedCheckStatus, "at">,
 ) {
-	update(id, { seedCheck: { at: Date.now(), ...status } });
+	seedChecks.set(accountKey(provider, username, password), {
+		at: Date.now(),
+		...status,
+	});
 }
 
-export function recordSeedCheckFailure(id: ProviderId, error: unknown) {
-	recordSeedCheck(id, { outcome: "failed", message: errorMessage(error) });
+export function recordSeedCheckFailure(
+	account: TrackerAccount,
+	error: unknown,
+) {
+	recordSeedCheck(account, {
+		outcome: "failed",
+		message: errorMessage(error),
+	});
 }
 
-/** Statuses describe the saved configuration, so a new one starts clean. */
+/** Statuses describe the saved settings, so the profile's start clean. */
 export function clearProviderStatuses() {
-	statuses.clear();
+	for (const id of providerIds) searches.delete(searchKey(id));
 }
 
+/** The statuses of the current profile's searches and tracker accounts. */
 export function getProviderStatuses(): Partial<
 	Record<ProviderId, ProviderStatus>
 > {
-	return Object.fromEntries(statuses);
+	const config = getRuntimeConfig().config;
+	return Object.fromEntries(
+		providerIds.map((id) => {
+			const login = trackerAccount(config, id);
+			return [
+				id,
+				{
+					search: searches.get(searchKey(id)),
+					seedCheck:
+						login &&
+						seedChecks.get(accountKey(id, login.username, login.password)),
+				},
+			];
+		}),
+	);
 }

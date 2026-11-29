@@ -1,16 +1,32 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { withProfile } from "@/lib/config/runtime";
 import { tryParseEnum } from "@/lib/enum";
 import { isImdbId } from "@/lib/media/imdb";
 import { searchOpenSubtitles } from "@/lib/media/opensubtitles";
+import { getProfile } from "@/lib/profiles/storage";
 import { TorrentCategory } from "@/lib/search/provider";
 import { getStremioStreams } from "@/lib/search/stremio";
 
+/**
+ * The streams of a movie or episode (`id`: "tt123.json" or "tt123:1:2.json"),
+ * found with the settings of the profile in the link: Stremio's add-on, and
+ * the app's own search.
+ */
 export async function GET(
 	request: NextRequest,
-	context: RouteContext<"/api/stream/[category]/[id]">,
+	context: RouteContext<"/api/addon/[profile]/stream/[category]/[id]">,
 ) {
-	const { category: categoryString, id } = await context.params;
+	const { profile, category, id } = await context.params;
+	if (!getProfile(profile))
+		return NextResponse.json({ error: "Unknown profile." }, { status: 404 });
+	return withProfile(profile, () => streams(request, category, id));
+}
 
+async function streams(
+	request: NextRequest,
+	categoryString: string,
+	id: string,
+) {
 	const category = tryParseEnum(TorrentCategory, categoryString);
 
 	if (!category) {
@@ -59,7 +75,7 @@ export async function GET(
 
 	const endpoint = `${protocol}://${host}/api/file`;
 
-	const [streams, subtitles] = await Promise.all([
+	const [{ streams, autoplay }, subtitles] = await Promise.all([
 		getStremioStreams(endpoint, category, imdbId, season, episode),
 		searchOpenSubtitles(imdbId, season, episode),
 	]);
@@ -75,6 +91,7 @@ export async function GET(
 				})),
 			],
 		})),
+		autoplay,
 		subtitleError: subtitles.error,
 	});
 }

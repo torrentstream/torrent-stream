@@ -24,6 +24,8 @@ interface SeedRecord {
 	addedAt: number;
 	files: string[];
 	provider?: string;
+	/** The tracker account it is seeded for. */
+	account?: string;
 }
 
 declare global {
@@ -80,6 +82,8 @@ function loadSeedRecords(): Record<string, SeedRecord> {
 							: [],
 						provider:
 							typeof record.provider === "string" ? record.provider : undefined,
+						account:
+							typeof record.account === "string" ? record.account : undefined,
 					},
 				];
 			}),
@@ -152,6 +156,7 @@ export function updateSeedRecord(
 export function initSeedState(
 	torrent: Torrent,
 	provider: string | undefined,
+	account: string | undefined,
 ): SeedState {
 	let record = seedRecords[torrent.infoHash];
 	if (!record) {
@@ -161,11 +166,13 @@ export function initSeedState(
 			addedAt: Date.now(),
 			files: [],
 			provider,
+			account,
 		};
 		seedRecords[torrent.infoHash] = record;
 		seedRecordsDirty = true;
-	} else if (provider && record.provider !== provider) {
+	} else if (record.provider !== provider || record.account !== account) {
 		record.provider = provider;
+		record.account = account;
 		seedRecordsDirty = true;
 	}
 	try {

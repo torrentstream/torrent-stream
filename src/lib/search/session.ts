@@ -5,9 +5,6 @@ export type SessionCredentials = {
 	password: string;
 };
 
-const createCookieFetch = () => makeFetchCookie(fetch);
-type CookieFetch = ReturnType<typeof createCookieFetch>;
-
 type AuthenticatedSessionOptions = {
 	name: string;
 	origin: string;
@@ -18,22 +15,44 @@ type AuthenticatedSessionOptions = {
 	isLoginRedirect: (redirectUrl?: URL) => boolean;
 };
 
+/**
+ * A tracker's logged-in sessions, one per account (each with its own
+ * cookies), shared by every profile that uses the account.
+ */
 export class AuthenticatedSession {
-	private client = createCookieFetch();
-	private credentials?: SessionCredentials;
+	private accounts = new Map<string, AccountSession>();
+
+	constructor(private options: AuthenticatedSessionOptions) {}
+
+	fetch(url: string, credentials: SessionCredentials) {
+		const key = JSON.stringify([credentials.username, credentials.password]);
+		let session = this.accounts.get(key);
+		if (!session) {
+			session = new AccountSession(this.options, { ...credentials });
+			this.accounts.set(key, session);
+		}
+		return session.fetch(url);
+	}
+}
+
+/** One login's session, logging in again when the tracker drops it. */
+class AccountSession {
+	private client = makeFetchCookie(fetch);
 	private authenticated = false;
 	private generation = 0;
 	private loginPromise?: Promise<void>;
 
-	constructor(private options: AuthenticatedSessionOptions) {}
+	constructor(
+		private options: AuthenticatedSessionOptions,
+		private credentials: SessionCredentials,
+	) {}
 
-	async fetch(url: string, credentials: SessionCredentials) {
+	async fetch(url: string) {
 		for (let attempt = 0; attempt < 2; attempt++) {
-			await this.login(credentials);
+			await this.login();
 
 			const generation = this.generation;
-			const sessionClient = this.client;
-			const response = await this.request(sessionClient, url);
+			const response = await this.request(url);
 			const redirectUrl = this.getRedirectUrl(response);
 			if (!this.options.isLoginRedirect(redirectUrl)) return response;
 
@@ -43,22 +62,16 @@ export class AuthenticatedSession {
 		throw new Error(`${this.options.name} session was rejected after login`);
 	}
 
-	private async login(credentials: SessionCredentials) {
-		this.prepare(credentials);
+	private async login() {
 		if (this.authenticated) return;
 		if (this.loginPromise) return this.loginPromise;
 
 		const generation = this.generation;
-		const sessionClient = this.client;
 		const loginPromise = (async () => {
-			const response = await this.request(
-				sessionClient,
-				this.options.loginUrl,
-				{
-					method: "POST",
-					body: this.options.createLoginBody(credentials),
-				},
-			);
+			const response = await this.request(this.options.loginUrl, {
+				method: "POST",
+				body: this.options.createLoginBody(this.credentials),
+			});
 			const redirectUrl = this.getRedirectUrl(response);
 
 			if (!this.options.isLoginSuccessful(response, redirectUrl)) {
@@ -78,27 +91,12 @@ export class AuthenticatedSession {
 		}
 	}
 
-	private request(client: CookieFetch, url: string, init?: RequestInit) {
-		return client(url, {
+	private request(url: string, init?: RequestInit) {
+		return this.client(url, {
 			...init,
 			redirect: "manual",
 			signal: AbortSignal.timeout(this.options.requestTimeout()),
 		});
-	}
-
-	private prepare(credentials: SessionCredentials) {
-		if (
-			this.credentials?.username === credentials.username &&
-			this.credentials.password === credentials.password
-		) {
-			return;
-		}
-
-		this.client = createCookieFetch();
-		this.credentials = { ...credentials };
-		this.authenticated = false;
-		this.generation++;
-		this.loginPromise = undefined;
 	}
 
 	private invalidate(generation: number) {

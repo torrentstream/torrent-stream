@@ -1,10 +1,11 @@
 "use client";
 
 import { RotateCcw, Save } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { mutate } from "swr";
 import { type SaveConfigurationResult, saveConfiguration } from "@/app/actions";
 import { useLanguage } from "@/components/language-provider";
+import { useProfiles } from "@/components/profiles/profile-provider";
 import type { RuntimeConfig } from "@/lib/config/schema";
 import { MetadataCard } from "./config/metadata-card";
 import { ProvidersCard } from "./config/providers-card";
@@ -30,6 +31,13 @@ function cloneConfig(config: RuntimeConfig) {
 
 export function ConfigForm({ initialSnapshot }: { initialSnapshot: Snapshot }) {
 	const { t } = useLanguage();
+	const { profile } = useProfiles();
+	// Loaded for the browser's profile, which another tab may have switched:
+	// the whole page is then loaded again for it.
+	const otherProfile = initialSnapshot.profileId !== profile?.id;
+	useEffect(() => {
+		if (otherProfile) window.location.reload();
+	}, [otherProfile]);
 	const [saved, setSaved] = useState(initialSnapshot);
 	const [draft, setDraft] = useState(() => cloneConfig(initialSnapshot.config));
 	const [saving, setSaving] = useState(false);
@@ -58,6 +66,7 @@ export function ConfigForm({ initialSnapshot }: { initialSnapshot: Snapshot }) {
 		setMessage(undefined);
 		try {
 			const result = await saveConfiguration(
+				profile?.id,
 				draft,
 				saved.revision,
 				confirmRestart,
@@ -70,12 +79,13 @@ export function ConfigForm({ initialSnapshot }: { initialSnapshot: Snapshot }) {
 				config: result.config,
 				revision: result.revision,
 				providerOptions: saved.providerOptions,
+				profileId: saved.profileId,
 			};
 			setSaved(snapshot);
 			void mutate("provider-status");
 			// Lists found with the old search settings must not be shown again.
 			void mutate(
-				(key) => typeof key === "string" && key.startsWith("/api/stream/"),
+				(key) => typeof key === "string" && key.startsWith("/api/addon/"),
 				undefined,
 				{ revalidate: false },
 			);
@@ -120,8 +130,6 @@ export function ConfigForm({ initialSnapshot }: { initialSnapshot: Snapshot }) {
 				</div>
 			)}
 
-			<MetadataCard config={draft} update={update} />
-			<SubtitlesCard config={draft} update={update} />
 			<StorageCard config={draft} update={update} />
 			<TorrentCard config={draft} update={update} />
 			<SearchCard config={draft} update={update} />
@@ -130,6 +138,8 @@ export function ConfigForm({ initialSnapshot }: { initialSnapshot: Snapshot }) {
 				providerOptions={saved.providerOptions}
 				update={update}
 			/>
+			<SubtitlesCard config={draft} update={update} />
+			<MetadataCard config={draft} update={update} />
 
 			<div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 py-3 backdrop-blur">
 				<div className="container mx-auto flex items-center justify-between gap-3 px-4 sm:px-6">

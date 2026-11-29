@@ -1,9 +1,8 @@
 import type { Torrent, TorrentFile } from "webtorrent";
 import { getRuntimeConfig } from "@/lib/config/runtime";
-import { isProviderSeedingEnabled } from "@/lib/config/schema";
 import { logger } from "@/lib/logging/logger";
 import { LRU } from "@/lib/lru";
-import { getProvider } from "@/lib/search/provider-registry";
+import { seedingAccounts } from "@/lib/search/accounts";
 import { getTorrentClient } from "./clients";
 import {
 	dropSeedRecord,
@@ -20,6 +19,8 @@ import { TorrentStreamChunkStore } from "./store";
 
 export interface TorrentData {
 	provider?: string;
+	/** The tracker account it was found with, for trackers with a login. */
+	account?: string;
 	uris: Set<string>;
 	streams: Map<string, TorrentStream>;
 	speeds: LRU<number, { date: Date; upload: number; download: number }>;
@@ -56,13 +57,17 @@ if (!global.torrentStatsInterval) {
 	}, 1000);
 }
 
-export function isSeedingEnabled(provider: string | undefined) {
-	const config = getRuntimeConfig().config;
-	const registeredProvider = getProvider(provider);
+/** Whether a profile still seeds for the account a torrent was found with. */
+export function isSeedingEnabled(
+	provider: string | undefined,
+	account: string | undefined,
+) {
 	return (
-		config.storage.mode === "file" &&
-		registeredProvider !== undefined &&
-		isProviderSeedingEnabled(config, registeredProvider.id)
+		getRuntimeConfig().config.storage.mode === "file" &&
+		account !== undefined &&
+		seedingAccounts().some(
+			(item) => item.provider === provider && item.username === account,
+		)
 	);
 }
 
@@ -165,7 +170,6 @@ export function getSeedStats(torrent: Torrent) {
 		seeding: data.streams.size === 0,
 		uploaded,
 		downloaded,
-		ratio: downloaded > 0 ? uploaded / downloaded : 0,
 	};
 }
 
@@ -180,6 +184,7 @@ export function registerTorrent(
 	torrent: Torrent,
 	provider?: string,
 	uri?: string,
+	account?: string,
 ) {
 	const existing = torrentData.get(torrent);
 	if (existing) {
@@ -189,11 +194,12 @@ export function registerTorrent(
 	const storageMode = getRuntimeConfig().config.storage.mode;
 	if (storageMode === "memory")
 		torrent.store = new TorrentStreamChunkStore(torrent);
-	const seed = isSeedingEnabled(provider)
-		? initSeedState(torrent, provider)
+	const seed = isSeedingEnabled(provider, account)
+		? initSeedState(torrent, provider, account)
 		: undefined;
 	torrentData.set(torrent, {
 		provider,
+		account,
 		uris: new Set(uri ? [uri] : []),
 		streams: new Map(),
 		speeds: new LRU(300),
@@ -276,6 +282,10 @@ export function getTorrentData(torrent: Torrent) {
 
 export function getTorrentProvider(torrent: Torrent) {
 	return torrentData.get(torrent)?.provider;
+}
+
+export function getTorrentAccount(torrent: Torrent) {
+	return torrentData.get(torrent)?.account;
 }
 
 export function getStreamedFiles(torrent: Torrent) {

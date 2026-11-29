@@ -49,8 +49,7 @@ export class NcoreProvider extends TorrentSearchProvider {
 		isLoginRedirect: (redirectUrl) => redirectUrl?.pathname === "/login.php",
 	});
 
-	async getSeedRequirements() {
-		const credentials = this.getCredentials();
+	async getSeedRequirements(credentials: SessionCredentials) {
 		const response = await this.session.fetch(
 			"https://ncore.pro/hitnrun.php?showall=false",
 			credentials,
