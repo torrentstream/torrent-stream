@@ -4,10 +4,15 @@ import { useLanguage } from "@/components/language-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
 import type { RuntimeConfig, SearchSortCriterion } from "@/lib/config/schema";
 import { languageLabel } from "@/lib/i18n";
 import { formatStrings, TorrentFormat } from "@/lib/media/format";
 import { supportedLanguages } from "@/lib/media/language";
+import {
+	autoplayQualities,
+	autoplayQualityLabels,
+} from "@/lib/search/autoplay";
 import { Chip, Section } from "./fields";
 import { moveItem } from "./shared";
 
@@ -42,7 +47,7 @@ export function SearchCard({
 	];
 
 	return (
-		<Section title={t("Torrent search")}>
+		<Section title={t("Streams")}>
 			<div>
 				<div className="mb-2 flex items-center justify-between">
 					<Label>{t("Formats")}</Label>
@@ -198,6 +203,74 @@ export function SearchCard({
 							{t(criterion[0].toUpperCase() + criterion.slice(1))}
 						</Badge>
 					))}
+				</div>
+			</div>
+			<div>
+				<div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+					<span id="autoplay-quality" className="text-sm font-medium">
+						{t("Auto-play quality")}
+					</span>
+					<fieldset aria-labelledby="autoplay-quality" className="flex gap-2">
+						<Chip
+							small
+							selected={config.search.autoplayHdr}
+							onClick={() =>
+								update((next) => {
+									next.search.autoplayHdr = !next.search.autoplayHdr;
+								})
+							}
+						>
+							{formatStrings[TorrentFormat.HDR]}
+						</Chip>
+						<Chip
+							small
+							selected={config.search.autoplayRemux}
+							onClick={() =>
+								update((next) => {
+									next.search.autoplayRemux = !next.search.autoplayRemux;
+								})
+							}
+						>
+							{formatStrings[TorrentFormat.Remux]}
+						</Chip>
+					</fieldset>
+				</div>
+				<Slider
+					aria-labelledby="autoplay-quality"
+					min={0}
+					max={autoplayQualities.length - 1}
+					step={1}
+					value={autoplayQualities.indexOf(config.search.autoplayMaxQuality)}
+					onValueChange={(value) =>
+						update((next) => {
+							next.search.autoplayMaxQuality =
+								autoplayQualities[value as number];
+						})
+					}
+					getAriaValueText={(_, value) =>
+						autoplayQualityLabels[autoplayQualities[value]]
+					}
+				/>
+				{/* Each label sits under its step; the chosen one stands out. */}
+				<div
+					aria-hidden="true"
+					className="relative mt-1 h-4 text-xs text-muted-foreground"
+				>
+					{autoplayQualities.map((quality, index) => {
+						const last = autoplayQualities.length - 1;
+						return (
+							<span
+								key={quality}
+								// The thumb's center runs 8px in from each end.
+								style={{
+									left: `calc(8px + (100% - 16px) * ${index / last})`,
+								}}
+								className={`absolute top-0 ${index === 0 ? "-translate-x-2" : index === last ? "-translate-x-[calc(100%-8px)]" : "-translate-x-1/2"} ${quality === config.search.autoplayMaxQuality ? "font-semibold text-foreground" : ""}`}
+							>
+								{autoplayQualityLabels[quality]}
+							</span>
+						);
+					})}
 				</div>
 			</div>
 		</Section>
