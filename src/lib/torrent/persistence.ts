@@ -10,17 +10,20 @@ import { join } from "node:path";
 import type { Torrent } from "webtorrent";
 import { deploymentConfig } from "@/lib/config/runtime";
 import { logger } from "@/lib/logging/logger";
+import { claimSeed, type SeedOwner, sameSeedOwner } from "./seed-owner";
 
-export interface SeedState {
-	uploadedBase: number;
-	downloadedBase: number;
-	uploadedOffset: number;
-	downloadedOffset: number;
+/**
+ * Counts what a torrent uploaded over every time it was added: the record's
+ * total when it was added this time, and the torrent's own count from then.
+ */
+export interface UploadCounter {
+	base: number;
+	offset: number;
 }
 
+// What was downloaded is not kept: the torrent knows what its store holds.
 interface SeedRecord {
 	uploaded: number;
-	downloaded: number;
 	addedAt: number;
 	files: string[];
 	provider?: string;
@@ -60,20 +63,14 @@ function loadSeedRecords(): Record<string, SeedRecord> {
 					value && typeof value === "object"
 						? (value as Record<string, unknown>)
 						: {};
-				const parsedAddedAt =
-					typeof record.addedAt === "string"
-						? Date.parse(record.addedAt)
-						: record.addedAt;
 				return [
 					infoHash,
 					{
 						uploaded: typeof record.uploaded === "number" ? record.uploaded : 0,
-						downloaded:
-							typeof record.downloaded === "number" ? record.downloaded : 0,
 						addedAt:
-							typeof parsedAddedAt === "number" &&
-							Number.isFinite(parsedAddedAt)
-								? parsedAddedAt
+							typeof record.addedAt === "number" &&
+							Number.isFinite(record.addedAt)
+								? record.addedAt
 								: loadedAt,
 						files: Array.isArray(record.files)
 							? record.files.filter(
@@ -107,7 +104,7 @@ export const seedRecords = global.seedRecordsMap;
 
 export function flushSeedRecords(force = false) {
 	if (!seedRecordsDirty) return;
-	if (!force && Date.now() - lastSeedFlush < 15 * 1000) return;
+	if (!force && Date.now() - lastSeedFlush < 5 * 1000) return;
 	lastSeedFlush = Date.now();
 	try {
 		mkdirSync(deploymentConfig.configPath, { recursive: true });
@@ -129,67 +126,78 @@ if (!global.torrentShutdownHandlersRegistered) {
 	process.once("SIGINT", shutdown);
 }
 
-export function getSeedTotals(torrent: Torrent, seed: SeedState) {
-	return {
-		uploaded:
-			seed.uploadedBase + Math.max(0, torrent.uploaded - seed.uploadedOffset),
-		downloaded:
-			seed.downloadedBase +
-			Math.max(0, torrent.downloaded - seed.downloadedOffset),
-	};
+export function getUploadedTotal(torrent: Torrent, counter: UploadCounter) {
+	return counter.base + Math.max(0, torrent.uploaded - counter.offset);
 }
 
 export function updateSeedRecord(
 	torrent: Torrent,
-	seed: SeedState | undefined,
+	counter: UploadCounter | undefined,
 ) {
-	if (!seed) return;
+	if (!counter) return;
 	const record = seedRecords[torrent.infoHash];
 	if (!record) return;
-	const { uploaded, downloaded } = getSeedTotals(torrent, seed);
-	if (record.uploaded === uploaded && record.downloaded === downloaded) return;
+	const uploaded = getUploadedTotal(torrent, counter);
+	if (record.uploaded === uploaded) return;
 	record.uploaded = uploaded;
-	record.downloaded = downloaded;
 	seedRecordsDirty = true;
 }
 
-export function initSeedState(
+/**
+ * Continues the upload count of a torrent whose seed record is `owner`'s,
+ * whether or not it is seeded for now: it uploads while it streams either
+ * way. Another account's uploads are not added to it.
+ */
+export function trackUploads(
 	torrent: Torrent,
-	provider: string | undefined,
-	account: string | undefined,
-): SeedState {
-	let record = seedRecords[torrent.infoHash];
-	if (!record) {
-		record = {
+	owner: SeedOwner,
+): UploadCounter | undefined {
+	const record = seedRecords[torrent.infoHash];
+	return record && sameSeedOwner(record, owner)
+		? { base: record.uploaded, offset: torrent.uploaded }
+		: undefined;
+}
+
+/**
+ * Makes the seed record of a torrent `owner`'s, whose torrent file is the one
+ * loaded, and keeps that file to resume with. Returns whether it is theirs:
+ * not while the account that has it still seeds (see `claimSeed`).
+ */
+export function claimSeedRecord(
+	torrent: Torrent,
+	owner: SeedOwner,
+	seedsFor: (owner: SeedOwner) => boolean,
+) {
+	const record = seedRecords[torrent.infoHash];
+	const claim = claimSeed(record, owner, seedsFor);
+	if (claim === "refused") return false;
+	if (claim === "new" || claim === "takeover") {
+		if (record)
+			logger.info(
+				`Seeding taken over by ${owner.account} from ${record.account}: ${torrent.name} (${torrent.infoHash})`,
+			);
+		// Starting over: the tracker counts this account from here, and its
+		// seed requirement runs from now.
+		seedRecords[torrent.infoHash] = {
 			uploaded: 0,
-			downloaded: 0,
 			addedAt: Date.now(),
-			files: [],
-			provider,
-			account,
+			files: record?.files ?? [],
+			provider: owner.provider,
+			account: owner.account,
 		};
-		seedRecords[torrent.infoHash] = record;
-		seedRecordsDirty = true;
-	} else if (record.provider !== provider || record.account !== account) {
-		record.provider = provider;
-		record.account = account;
 		seedRecordsDirty = true;
 	}
 	try {
 		mkdirSync(deploymentConfig.configPath, { recursive: true });
-		if (!existsSync(metainfoFile(torrent.infoHash))) {
+		// The previous owner's file announces to their tracker address.
+		if (claim === "takeover" || !existsSync(metainfoFile(torrent.infoHash))) {
 			writeFileSync(metainfoFile(torrent.infoHash), torrent.torrentFile);
 		}
 	} catch (error) {
 		logger.error(error);
 	}
 	flushSeedRecords(true);
-	return {
-		uploadedBase: record.uploaded,
-		downloadedBase: record.downloaded,
-		uploadedOffset: torrent.uploaded,
-		downloadedOffset: torrent.downloaded,
-	};
+	return true;
 }
 
 export function recordStreamedFile(infoHash: string, filePath: string) {

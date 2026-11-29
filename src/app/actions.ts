@@ -19,7 +19,7 @@ import {
 } from "@/lib/search/provider-status";
 import { getTorrentClient } from "@/lib/torrent/clients";
 import { applyRuntimeTorrentConfig } from "@/lib/torrent/configuration";
-import { TorrentInfo } from "@/lib/torrent/info";
+import { getFileDownloaded, TorrentInfo } from "@/lib/torrent/info";
 import { parseTorrentRequest } from "@/lib/torrent/request";
 import {
 	destroyTorrent,
@@ -28,6 +28,7 @@ import {
 	getTorrentAccount,
 	getTorrentByUri,
 	getTorrentProvider,
+	getUploaded,
 } from "@/lib/torrent/streams";
 
 export interface TorrentStats {
@@ -84,12 +85,8 @@ export async function getTorrents(): Promise<TorrentStats> {
 					peers: info.peers,
 					size: info.readableSize,
 					progress: info.readableProgress,
-					downloaded: seed
-						? getReadableSize(seed.downloaded)
-						: info.readableDownloaded,
-					uploaded: seed
-						? getReadableSize(seed.uploaded)
-						: info.readableUploaded,
+					downloaded: info.readableDownloaded,
+					uploaded: getReadableSize(getUploaded(torrent)),
 					downloadSpeed: info.readableDownloadSpeed,
 					uploadSpeed: info.readableUploadSpeed,
 					seeding: seed?.seeding ?? false,
@@ -137,7 +134,7 @@ export async function getPlaybackStats(uri: string, fileIndex: number) {
 		upload: getReadableSize(torrent.uploadSpeed),
 		downloaded:
 			getRuntimeConfig().config.storage.mode === "file"
-				? getReadableSize(file?.downloaded ?? 0)
+				? getReadableSize(file ? getFileDownloaded(torrent, file) : 0)
 				: null,
 	};
 }

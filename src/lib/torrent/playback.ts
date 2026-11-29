@@ -2,7 +2,7 @@ import MemoryChunkStore from "memory-chunk-store";
 import type { FileIterator, Torrent, TorrentFile } from "webtorrent";
 import { getRuntimeConfig } from "@/lib/config/runtime";
 import { logger } from "@/lib/logging/logger";
-import { getTorrentClient } from "./clients";
+import { getTorrentClient, sessionAnnounceOpts } from "./clients";
 import { seedRecords } from "./persistence";
 import { waitForReady, withTimeout } from "./ready";
 import type { TorrentRequest } from "./request";
@@ -53,6 +53,7 @@ function startAdd({ uri, provider, account }: TorrentRequest) {
 			: { path: storage.path }),
 		destroyStoreOnDestroy: true,
 		deselect: true,
+		getAnnounceOpts: sessionAnnounceOpts,
 	});
 
 	const wait = waitForReady(added, (infoHash) =>
