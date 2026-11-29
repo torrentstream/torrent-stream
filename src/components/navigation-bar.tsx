@@ -4,9 +4,14 @@ import { Activity, ArrowLeft, Compass, Menu, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { LanguageSelector, useLanguage } from "@/components/language-provider";
+import useSWR from "swr";
+import { getTorrentCount } from "@/app/actions";
+import { useLanguage } from "@/components/language-provider";
+import { useContinueItems } from "@/components/profiles/continue-watching";
+import { cn } from "@/lib/utils";
 import { InstallButton } from "./install-button";
 import { Logo } from "./logo";
+import { ProfileButton } from "./profiles/profile-dialog";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
 
 const links = [
@@ -17,11 +22,46 @@ const links = [
 const iconClass =
 	"inline-flex size-10 items-center justify-center rounded-md transition hover:bg-accent hover:text-accent-foreground";
 
+/** What there is to continue, and the torrents running: numbers for the menu. */
+function useCounts(): Record<string, number> {
+	const torrents = useSWR("torrent-count", getTorrentCount, {
+		refreshInterval: 5000,
+	});
+	return {
+		"/": useContinueItems().length,
+		"/torrents": torrents.data ?? 0,
+	};
+}
+
+function CountBadge({
+	count,
+	className,
+}: {
+	count: number;
+	className?: string;
+}) {
+	if (!count) return null;
+	return (
+		<span
+			aria-hidden="true"
+			className={cn(
+				"min-w-4 rounded-full border bg-background px-1 text-center text-[10px] font-semibold leading-4 text-foreground tabular-nums",
+				className,
+			)}
+		>
+			{count > 99 ? "99+" : count}
+		</span>
+	);
+}
+
 export function NavigationBar() {
 	const { t } = useLanguage();
 	const pathname = usePathname();
 	const router = useRouter();
 	const [open, setOpen] = useState(false);
+	const counts = useCounts();
+	const name = (href: string, label: string) =>
+		counts[href] ? `${t(label)} (${counts[href]})` : t(label);
 	return (
 		<nav
 			className="sticky top-0 z-40 shrink-0 bg-card border-b"
@@ -50,18 +90,23 @@ export function NavigationBar() {
 						<Link
 							key={href}
 							href={href}
-							aria-label={t(label)}
-							title={t(label)}
+							aria-label={name(href, label)}
+							title={name(href, label)}
 							aria-current={pathname === href ? "page" : undefined}
-							className={iconClass}
+							className={`${iconClass} relative`}
 						>
 							<Icon className="size-4" />
+							<CountBadge
+								count={counts[href] ?? 0}
+								className="absolute top-0.5 right-0.5"
+							/>
 						</Link>
 					))}
-					<LanguageSelector />
 					<InstallButton />
+					<ProfileButton />
 				</div>
-				<div className="sm:hidden">
+				<div className="flex items-center gap-1 sm:hidden">
+					<ProfileButton />
 					<Sheet open={open} onOpenChange={setOpen}>
 						<SheetTrigger aria-label={t("Open menu")} className={iconClass}>
 							<Menu className="size-5" />
@@ -79,9 +124,12 @@ export function NavigationBar() {
 									>
 										<Icon className="size-4" />
 										{t(label)}
+										<CountBadge
+											count={counts[href] ?? 0}
+											className="ml-auto text-xs leading-5 min-w-5"
+										/>
 									</Link>
 								))}
-								<LanguageSelector showLabel />
 								<div className="pt-2">
 									<InstallButton fullWidth />
 								</div>

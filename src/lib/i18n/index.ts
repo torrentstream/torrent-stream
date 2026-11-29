@@ -5,6 +5,9 @@ export type Language = "en" | "hu";
 export type MessageKey = keyof typeof english;
 export type TranslationValues = Record<string, string | number>;
 
+export const parseLanguage = (value: unknown): Language =>
+	value === "hu" ? "hu" : "en";
+
 // Enforce matching message keys in both locales.
 const messages: Record<Language, Record<MessageKey, string>> = {
 	en: english,
