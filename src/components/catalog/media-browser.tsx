@@ -14,10 +14,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
 import { useLanguage } from "@/components/language-provider";
+import { ContinueWatching } from "@/components/profiles/continue-watching";
+import { useTitleWatch } from "@/components/profiles/title-watch";
+import { longPressClass } from "@/components/profiles/watch-actions";
+import { ProgressBar } from "@/components/profiles/watch-ui";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
 	type CatalogResults,
+	type CatalogTitle,
 	fetchCatalog,
 	imageUrl,
 	titleName,
@@ -25,16 +30,71 @@ import {
 } from "@/lib/media/catalog";
 import { BrowseSearch } from "./browse-search";
 import { FilterSelect } from "./filter-select";
+import { posterGridClass } from "./grid";
 import { LoadError } from "./load-state";
 
 const headerClass = "flex flex-wrap items-center justify-between gap-4";
 const filtersClass =
 	"grid w-full grid-cols-2 gap-2 sm:grid-cols-4 xl:flex xl:w-auto xl:shrink-0";
 const gridWrapperClass = "relative flex flex-col gap-6";
-const gridClass =
-	"grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6";
 /** Titles in a full catalog page; some pages hold fewer after filtering. */
 const PAGE_SIZE = 20;
+
+/** A title in the grid, with its progress and watched mark. */
+function TitleCard({ title }: { title: CatalogTitle }) {
+	const { t } = useLanguage();
+	const type = title.media_type;
+	const name = titleName(title);
+	const { progress, press, marks } = useTitleWatch({
+		type,
+		id: title.id,
+		name,
+	});
+	return (
+		<div className="group/watch relative min-w-0">
+			<Link
+				href={`/${type}/${title.id}`}
+				{...press}
+				className={`group block rounded-xl ${longPressClass} focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-400`}
+			>
+				<div className="relative mb-3 aspect-[2/3] overflow-hidden rounded-xl border bg-secondary transition group-hover:border-foreground/30">
+					{title.poster_path ? (
+						/* biome-ignore lint/performance/noImgElement: Responsive TMDB CDN images. */ <img
+							src={imageUrl(title.poster_path)}
+							alt=""
+							loading="lazy"
+							draggable={false}
+							className="size-full object-cover transition-transform duration-300 motion-safe:group-hover:scale-[1.03]"
+						/>
+					) : (
+						<div className="flex size-full items-center justify-center">
+							<Film className="size-10 text-muted-foreground" />
+						</div>
+					)}
+					{title.vote_average > 0 && (
+						<Badge
+							variant="secondary"
+							className="absolute bottom-2 right-2 bg-black/75 text-white"
+							aria-label={t("Rating {rating} out of 10", {
+								rating: title.vote_average.toFixed(1),
+							})}
+						>
+							<Star className="size-3 fill-amber-300 text-amber-300" />
+							{title.vote_average.toFixed(1)}
+						</Badge>
+					)}
+					<ProgressBar share={progress.share} watched={progress.watched} />
+				</div>
+				<h2 className="truncate text-sm font-semibold">{name}</h2>
+				<p className="mt-1 text-xs text-muted-foreground">
+					{titleYear(title) || t("Coming soon")} ·{" "}
+					{type === "tv" ? t("TV show") : t("Movie")}
+				</p>
+			</Link>
+			{marks}
+		</div>
+	);
+}
 
 /** Placeholder with the dimensions of a title card in the grid. */
 function TitleCardSkeleton({ className = "" }: { className?: string }) {
@@ -46,37 +106,6 @@ function TitleCardSkeleton({ className = "" }: { className?: string }) {
 			</div>
 			<div className="mt-1 flex h-4 items-center">
 				<Skeleton className="h-3 w-1/2" />
-			</div>
-		</div>
-	);
-}
-
-/** Stands in for the whole browser until it can read the URL's filters. */
-export function MediaBrowserSkeleton() {
-	return (
-		<div className="space-y-6">
-			<div aria-hidden="true" className={headerClass}>
-				<Skeleton className="h-[50px] w-full rounded-full xl:w-auto xl:flex-1" />
-				<div className={filtersClass}>
-					{Array.from({ length: 4 }, (_, i) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: Static placeholders.
-						<Skeleton key={i} className="h-11 rounded-full xl:w-40" />
-					))}
-				</div>
-			</div>
-			<div className={gridWrapperClass}>
-				<div className={gridClass}>
-					{Array.from({ length: PAGE_SIZE }, (_, i) => (
-						<TitleCardSkeleton
-							// biome-ignore lint/suspicious/noArrayIndexKey: Static placeholders.
-							key={i}
-							// The column count is unknown before hydration, so the cards
-							// that would start a partial row are hidden with CSS instead:
-							// 20 fills 2 and 5 columns, 18 fills 3 and 6.
-							className={i >= 18 ? "sm:max-lg:hidden xl:hidden" : ""}
-						/>
-					))}
-				</div>
 			</div>
 		</div>
 	);
@@ -115,6 +144,9 @@ export function MediaBrowser() {
 	}
 	return (
 		<div className="space-y-6">
+			<ContinueWatching
+				type={type === "movie" || type === "tv" ? type : undefined}
+			/>
 			<header className={headerClass}>
 				<BrowseSearch query={query} onSearch={(q) => navigate({ q })} />
 				<div className={filtersClass}>
@@ -297,47 +329,9 @@ function TitleGrid({ filters }: { filters: string }) {
 
 	return (
 		<div className={gridWrapperClass}>
-			<div ref={gridRef} className={gridClass}>
+			<div ref={gridRef} className={posterGridClass}>
 				{visibleTitles.map((title) => (
-					<Link
-						key={`${title.media_type}-${title.id}`}
-						href={`/${title.media_type}/${title.id}`}
-						className="group min-w-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-400"
-					>
-						<div className="relative mb-3 aspect-[2/3] overflow-hidden rounded-xl border bg-secondary transition group-hover:border-foreground/30">
-							{title.poster_path ? (
-								/* biome-ignore lint/performance/noImgElement: Responsive TMDB CDN images. */ <img
-									src={imageUrl(title.poster_path)}
-									alt={titleName(title)}
-									loading="lazy"
-									className="size-full object-cover transition-transform duration-300 motion-safe:group-hover:scale-[1.03]"
-								/>
-							) : (
-								<div className="flex size-full items-center justify-center">
-									<Film className="size-10 text-muted-foreground" />
-								</div>
-							)}
-							{title.vote_average > 0 && (
-								<Badge
-									variant="secondary"
-									className="absolute bottom-2 right-2 bg-black/75 text-white"
-									aria-label={t("Rating {rating} out of 10", {
-										rating: title.vote_average.toFixed(1),
-									})}
-								>
-									<Star className="size-3 fill-amber-300 text-amber-300" />
-									{title.vote_average.toFixed(1)}
-								</Badge>
-							)}
-						</div>
-						<h2 className="truncate text-sm font-semibold">
-							{titleName(title)}
-						</h2>
-						<p className="mt-1 text-xs text-muted-foreground">
-							{titleYear(title) || t("Coming soon")} ·{" "}
-							{title.media_type === "tv" ? t("TV show") : t("Movie")}
-						</p>
-					</Link>
+					<TitleCard key={`${title.media_type}-${title.id}`} title={title} />
 				))}
 				{Array.from({ length: skeletons }, (_, i) => (
 					// biome-ignore lint/suspicious/noArrayIndexKey: Static placeholders.

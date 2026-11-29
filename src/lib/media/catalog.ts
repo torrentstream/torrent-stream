@@ -26,6 +26,11 @@ export interface TitleDetails extends CatalogTitle {
 		episode_count: number;
 		air_date?: string | null;
 	}[];
+	/** For shows: the episode aired last. */
+	last_episode_to_air?: {
+		season_number: number;
+		episode_number: number;
+	} | null;
 }
 
 export interface Episode {

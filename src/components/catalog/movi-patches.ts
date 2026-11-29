@@ -64,6 +64,8 @@ const PLAYER_STYLES = `
                 display: flex !important; opacity: 1 !important; transform: none !important;
             }
             :host(.torrent-preparing) .movi-title-back { pointer-events: auto; }
+            /* Ready, waiting for the viewer to answer the resume prompt. */
+            :host(.torrent-preparing.torrent-awaiting-choice) .movi-loading-indicator { display: none !important; }
             .movi-unmute-overlay { top: auto; bottom: 110px; left: 50%; transform: translateX(-50%); }
 			:host([data-edge-to-edge]) .movi-controls-container {
 				padding-left: max(16px, env(safe-area-inset-left));
@@ -153,6 +155,7 @@ export function patchPlayerChrome(
 		addErrorBackButton(root, options.backLabel, options.onClose),
 		groupTitleIntoBubble(root),
 		showChevronBackIcon(root),
+		playBeforePrevious(root),
 		injectPlayerStyles(root),
 	];
 	return () => {
@@ -206,6 +209,17 @@ function groupTitleIntoBubble(root: ShadowRoot | null): Cleanup {
 			titleBar.append(backButton, titleText);
 		bubble.remove();
 	};
+}
+
+// Depends on: .movi-play-group holding .movi-prev-btn, .movi-play-pause, .movi-next-btn.
+/** Play/Pause first, then previous and next: Play keeps its place with or without them. */
+function playBeforePrevious(root: ShadowRoot | null): Cleanup {
+	const previous = root?.querySelector(".movi-prev-btn");
+	const play = root?.querySelector(".movi-play-pause");
+	if (!previous || !play || previous.parentElement !== play.parentElement)
+		return () => {};
+	previous.before(play);
+	return () => previous.after(play);
 }
 
 // Depends on: the first <path> of the .movi-title-back icon (PLAYER_STYLES hides the others).
