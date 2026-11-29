@@ -1,7 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { LanguageProvider } from "@/components/language-provider";
 import { NavigationBar } from "@/components/navigation-bar";
+import { ProfileDialog } from "@/components/profiles/profile-dialog";
+import { ProfileProvider } from "@/components/profiles/profile-provider";
 import { ThemeProvider } from "@/components/theme-provider";
+import { getRuntimeConfig } from "@/lib/config/runtime";
+import { requestProfileId } from "@/lib/profiles/request";
+import { getWatchState, listProfiles } from "@/lib/profiles/storage";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -22,21 +27,34 @@ export const viewport: Viewport = {
 	themeColor: "#171717",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
 	children,
 }: {
 	children: React.ReactNode;
 }) {
+	// The browser's profile, its language and progress, from the start. A
+	// fresh install has none: the first is added in the profile picker.
+	const profiles = listProfiles();
+	const profileId = await requestProfileId();
+	const { language } = getRuntimeConfig(profileId).config;
+	const watch = profileId ? getWatchState(profileId) : undefined;
 	return (
-		<html lang="en" suppressHydrationWarning>
+		<html lang={language} suppressHydrationWarning>
 			<body>
 				<ThemeProvider attribute="class" defaultTheme="dark">
 					<div className="min-h-screen flex flex-col overflow-x-clip">
-						<LanguageProvider>
-							<NavigationBar />
-							<main className="mx-auto w-full flex-1 container p-4 sm:p-6">
-								{children}
-							</main>
+						<LanguageProvider language={language}>
+							<ProfileProvider
+								initialProfiles={profiles}
+								initialProfileId={profileId}
+								initialWatch={watch}
+							>
+								<NavigationBar />
+								<main className="mx-auto w-full flex-1 container p-4 sm:p-6">
+									{children}
+								</main>
+								<ProfileDialog />
+							</ProfileProvider>
 						</LanguageProvider>
 					</div>
 				</ThemeProvider>
