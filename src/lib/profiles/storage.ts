@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
+	appendFileSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
@@ -17,6 +18,7 @@ import {
 } from "@/lib/config/schema";
 import { decryptText, encryptText } from "@/lib/encryption";
 import { logger } from "@/lib/logging/logger";
+import { type HistoryChange, parseHistoryChange } from "@/lib/trakt/changes";
 import {
 	isProfileColor,
 	isProfileId,
@@ -27,7 +29,8 @@ import {
 
 // profiles/<id>.json holds a profile: its name and colour, its settings, its
 // Trakt login and its watch state. Profiles are kept in memory and each
-// written whole, through a temporary file.
+// written whole, through a temporary file; changes to the watch state go to
+// a log beside it in between (see `logChanges`).
 
 /** A profile's Trakt login. Its tokens are encrypted in the file. */
 export interface TraktLogin {
@@ -42,6 +45,8 @@ export interface TraktLogin {
 	activities?: Record<string, string>;
 	/** When Trakt's history was last checked, in milliseconds. */
 	syncedAt?: number;
+	/** Hand changes to the history Trakt has not taken yet, oldest first. */
+	pending?: HistoryChange[];
 }
 
 interface StoredProfile {
@@ -80,6 +85,9 @@ function parseTraktLogin(value: unknown): TraktLogin | undefined {
 				).filter(([, at]) => typeof at === "string"),
 			),
 			syncedAt: typeof login.syncedAt === "number" ? login.syncedAt : undefined,
+			pending: Array.isArray(login.pending)
+				? login.pending.flatMap((change) => parseHistoryChange(change) ?? [])
+				: undefined,
 		};
 	} catch {
 		return undefined;
@@ -123,6 +131,84 @@ function readJson(file: string): unknown {
 }
 
 const profileFile = (id: string) => join(profileDirectory, `${id}.json`);
+const logFile = (id: string) => join(profileDirectory, `${id}.log.jsonl`);
+
+// Watch changes are appended to profiles/<id>.log.jsonl, one line each,
+// instead of writing the whole file: a progress report every few seconds
+// adds a line, not the whole history. Each line has the whole new value of an
+// entry or title (null when it was removed), as the file would have it. The
+// log is folded into the file when the profile loads, when it grows past
+// these, and with any write of the whole file.
+const maxLogLines = 1000;
+const maxLogBytes = 512 * 1024;
+
+type LogLine =
+	| { entry: string; value: WatchState["entries"][string] | null }
+	| { title: string; value: WatchState["titles"][string] | null };
+
+/**
+ * The entries and titles `after` changed, by what `before` had: changes
+ * replace values, never change them in place, so an unchanged one is the
+ * same object.
+ */
+export function changedLines(before: WatchState, after: WatchState) {
+	const lines: LogLine[] = [];
+	for (const [key, value] of Object.entries(after.entries))
+		if (before.entries[key] !== value) lines.push({ entry: key, value });
+	for (const key of Object.keys(before.entries))
+		if (!Object.hasOwn(after.entries, key))
+			lines.push({ entry: key, value: null });
+	for (const [key, value] of Object.entries(after.titles))
+		if (before.titles[key] !== value) lines.push({ title: key, value });
+	for (const key of Object.keys(before.titles))
+		if (!Object.hasOwn(after.titles, key))
+			lines.push({ title: key, value: null });
+	return lines;
+}
+
+/** Applies a log line to `state`; whether it read as one. */
+function applyLogLine(state: WatchState, line: unknown) {
+	if (!line || typeof line !== "object") return false;
+	const { entry, title, value } = line as Record<string, unknown>;
+	const [map, key] =
+		typeof entry === "string"
+			? [state.entries as Record<string, unknown>, entry]
+			: typeof title === "string"
+				? [state.titles as Record<string, unknown>, title]
+				: [];
+	if (!map || key === undefined) return false;
+	if (value === null) delete map[key];
+	else if (value && typeof value === "object") map[key] = value;
+	else return false;
+	return true;
+}
+
+/**
+ * Applies the profile's log, if it has one; whether it had. A line that does
+ * not read (cut short when the server stopped) is left out.
+ */
+function replayLog(id: string, state: WatchState) {
+	const file = logFile(id);
+	if (!existsSync(file)) return false;
+	for (const text of readFileSync(file, "utf8").split("\n")) {
+		if (!text.trim()) continue;
+		try {
+			if (!applyLogLine(state, JSON.parse(text)))
+				logger.warn(`Skipped a line of ${file}`);
+		} catch {
+			logger.warn(`Skipped an unreadable line of ${file}`);
+		}
+	}
+	return true;
+}
+
+declare global {
+	var profileLogSizes:
+		| Map<string, { lines: number; bytes: number }>
+		| undefined;
+}
+global.profileLogSizes ??= new Map();
+const logSizes = global.profileLogSizes;
 
 function parseWatchState(parsed: Partial<WatchState> | undefined): WatchState {
 	const isObject = (value: unknown): value is Record<string, never> =>
@@ -143,6 +229,9 @@ function parseWatchState(parsed: Partial<WatchState> | undefined): WatchState {
 }
 
 /** Every profile file with a name; others are not profiles. */
+/** Profiles whose log is folded into their file once they are loaded. */
+const compact: string[] = [];
+
 function loadProfiles() {
 	const stored = new Map<string, StoredProfile>();
 	if (!existsSync(profileDirectory)) return stored;
@@ -158,6 +247,8 @@ function loadProfiles() {
 			  })
 			| undefined;
 		if (typeof parsed?.name !== "string" || !parsed.name) continue;
+		const watch = parseWatchState(parsed);
+		const logged = replayLog(id, watch);
 		stored.set(id, {
 			profile: {
 				id,
@@ -169,14 +260,24 @@ function loadProfiles() {
 					? profileSettings(parseRuntimeConfig(parsed.settings))
 					: undefined,
 			trakt: parseTraktLogin(parsed.trakt),
-			watch: parseWatchState(parsed),
+			watch,
 		});
+		if (logged) compact.push(id);
 	}
 	return stored;
 }
 
 function profiles() {
-	global.storedProfiles ??= loadProfiles();
+	if (!global.storedProfiles) {
+		global.storedProfiles = loadProfiles();
+		for (const id of compact.splice(0)) {
+			try {
+				saveProfile(id);
+			} catch (error) {
+				logger.error(error, `Could not fold the log of profile ${id}`);
+			}
+		}
+	}
 	return global.storedProfiles;
 }
 
@@ -190,6 +291,29 @@ function saveProfile(id: string) {
 		settings,
 		trakt: storedTraktLogin(trakt),
 		...watch,
+	});
+	// Written after the file: a log left behind by a crash between the two
+	// only sets again what the file has.
+	rmSync(logFile(id), { force: true });
+	logSizes.delete(id);
+}
+
+/** Appends watch changes to the profile's log, or folds it in once it is long. */
+function logChanges(id: string, lines: LogLine[]) {
+	const text = lines.map((line) => `${JSON.stringify(line)}\n`).join("");
+	const size = logSizes.get(id) ?? { lines: 0, bytes: 0 };
+	if (
+		size.lines + lines.length > maxLogLines ||
+		size.bytes + text.length > maxLogBytes
+	) {
+		saveProfile(id);
+		return;
+	}
+	mkdirSync(profileDirectory, { recursive: true });
+	appendFileSync(logFile(id), text);
+	logSizes.set(id, {
+		lines: size.lines + lines.length,
+		bytes: size.bytes + text.length,
 	});
 }
 
@@ -233,6 +357,8 @@ export function updateProfile(
 export function deleteProfile(id: string) {
 	if (!profiles().delete(id)) return false;
 	rmSync(profileFile(id), { force: true });
+	rmSync(logFile(id), { force: true });
+	logSizes.delete(id);
 	return true;
 }
 
@@ -286,16 +412,26 @@ export function getWatchState(id: string): WatchState {
 	return profiles().get(id)?.watch ?? { titles: {}, entries: {} };
 }
 
-/** Changes the profile's watch state, and writes it. */
+/**
+ * Changes the profile's watch state, and writes it. `change` replaces the
+ * entries and titles it changes rather than changing them in place: only
+ * replaced ones are written.
+ */
 export function changeWatchState(
 	id: string,
 	change: (state: WatchState) => void,
 ) {
 	const stored = profiles().get(id);
 	if (!stored) return;
+	const before: WatchState = {
+		entries: { ...stored.watch.entries },
+		titles: { ...stored.watch.titles },
+	};
 	change(stored.watch);
+	const lines = changedLines(before, stored.watch);
+	if (!lines.length) return;
 	try {
-		saveProfile(id);
+		logChanges(id, lines);
 	} catch (error) {
 		logger.error(error, `Could not save watch state of profile ${id}`);
 	}

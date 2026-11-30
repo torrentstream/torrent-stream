@@ -573,16 +573,22 @@ export function clearProgress(
 	// recently, the furthest on a tie.
 	const title = state.titles[key];
 	if (title?.last && sameEpisode(title.last, episode))
-		title.last = left.sort(
-			(a, b) =>
-				b.entry.updatedAt - a.entry.updatedAt || compareEpisodes(b.ref, a.ref),
-		)[0].ref;
+		state.titles[key] = {
+			...title,
+			last: left.sort(
+				(a, b) =>
+					b.entry.updatedAt - a.entry.updatedAt ||
+					compareEpisodes(b.ref, a.ref),
+			)[0].ref,
+		};
 }
 
 /** Takes a title off "Continue watching" until it is played again. */
 export function hideTitle(state: WatchState, type: WatchType, id: number) {
-	const title = state.titles[titleKey(type, id)];
-	if (title) title.hidden = true;
+	const key = titleKey(type, id);
+	const title = state.titles[key];
+	// Replaced, not changed in place: profile storage writes what is new.
+	if (title) state.titles[key] = { ...title, hidden: true };
 }
 
 export interface ShowInput {

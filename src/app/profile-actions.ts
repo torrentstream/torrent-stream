@@ -31,11 +31,13 @@ import {
 	cancelTraktLogin as cancelTraktLoginFor,
 	checkTraktLogin as checkTraktLoginFor,
 	disconnectTrakt as disconnectTraktFor,
+	queueHistoryChange,
 	scrobbleProgress,
 	startTraktLogin as startTraktLoginFor,
 	syncTraktHistoryBriefly,
 	traktStatus,
 } from "@/lib/trakt/api";
+import { markChange, showMarkChange } from "@/lib/trakt/changes";
 
 function requireProfile(id: unknown) {
 	if (!isProfileId(id) || !getProfile(id)) throw new Error("Unknown profile.");
@@ -84,9 +86,20 @@ export async function saveProgress(id: unknown, progress: unknown) {
 	const profileId = requireProfile(id);
 	const input = parseProgressInput(progress);
 	if (!input) throw new Error("Invalid progress.");
-	changeWatchState(profileId, (state) =>
-		applyProgress(state, input, Date.now()),
-	);
+	const now = Date.now();
+	// Before it changes: a hand mark of what was watched adds no play.
+	const mark =
+		input.byHand && input.watched
+			? markChange(
+					getWatchState(profileId),
+					input.type,
+					input.id,
+					input.episode,
+					now,
+				)
+			: undefined;
+	changeWatchState(profileId, (state) => applyProgress(state, input, now));
+	if (mark) queueHistoryChange(profileId, mark);
 	// Not waited for: the player need not hear back from Trakt.
 	void scrobbleProgress(profileId, input);
 }
@@ -143,6 +156,12 @@ export async function clearWatched(
 	changeWatchState(profileId, (state) =>
 		clearProgress(state, title.type, title.titleId, ref),
 	);
+	queueHistoryChange(profileId, {
+		kind: "remove",
+		type: title.type,
+		id: title.titleId,
+		episode: ref,
+	});
 }
 
 /** Marks every aired regular episode of a show as watched. */
@@ -150,9 +169,10 @@ export async function markShowWatched(id: unknown, show: unknown) {
 	const profileId = requireProfile(id);
 	const input = parseShowInput(show);
 	if (!input) throw new Error("Invalid show.");
-	changeWatchState(profileId, (state) =>
-		markShowWatchedIn(state, input, Date.now()),
-	);
+	const now = Date.now();
+	const mark = showMarkChange(getWatchState(profileId), input, now);
+	changeWatchState(profileId, (state) => markShowWatchedIn(state, input, now));
+	if (mark) queueHistoryChange(profileId, mark);
 }
 
 /** Takes a title off "Continue watching" until it is played again. */
