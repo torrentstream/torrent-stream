@@ -15,6 +15,7 @@ import {
 	parseRuntimeConfig,
 	profileSettings,
 } from "@/lib/config/schema";
+import { decryptText, encryptText } from "@/lib/encryption";
 import { logger } from "@/lib/logging/logger";
 import {
 	isProfileColor,
@@ -24,16 +25,61 @@ import {
 	type WatchState,
 } from "./watch";
 
-// profiles/<id>.json holds a profile: its name and colour, its settings and
-// its watch state. Profiles are kept in memory and each written whole,
-// through a temporary file.
+// profiles/<id>.json holds a profile: its name and colour, its settings, its
+// Trakt login and its watch state. Profiles are kept in memory and each
+// written whole, through a temporary file.
+
+/** A profile's Trakt login. Its tokens are encrypted in the file. */
+export interface TraktLogin {
+	username: string;
+	accessToken: string;
+	refreshToken: string;
+	/** When the access token runs out, in milliseconds. */
+	expiresAt: number;
+	/** Trakt no longer takes it: the profile has to log in again. */
+	expired?: boolean;
+}
 
 interface StoredProfile {
 	profile: Profile;
 	/** Its own settings; without them it uses the defaults. */
 	settings?: ProfileSettings;
+	trakt?: TraktLogin;
 	watch: WatchState;
 }
+
+const encryptedFields = ["accessToken", "refreshToken"] as const;
+
+/** A Trakt login as the file has it, or undefined when it does not read. */
+function parseTraktLogin(value: unknown): TraktLogin | undefined {
+	if (!value || typeof value !== "object") return undefined;
+	const login = value as Record<string, unknown>;
+	if (
+		typeof login.username !== "string" ||
+		typeof login.expiresAt !== "number" ||
+		!encryptedFields.every((field) => typeof login[field] === "string")
+	)
+		return undefined;
+	try {
+		return {
+			username: login.username,
+			// Unreadable with another encryption key: it has to be made again.
+			accessToken: decryptText(login.accessToken as string),
+			refreshToken: decryptText(login.refreshToken as string),
+			expiresAt: login.expiresAt,
+			expired: login.expired === true || undefined,
+		};
+	} catch {
+		return undefined;
+	}
+}
+
+const storedTraktLogin = (login: TraktLogin | undefined) =>
+	login && {
+		...login,
+		accessToken: encryptText(login.accessToken),
+		refreshToken: encryptText(login.refreshToken),
+	};
 
 declare global {
 	var storedProfiles: Map<string, StoredProfile> | undefined;
@@ -76,10 +122,12 @@ function parseWatchState(parsed: Partial<WatchState> | undefined): WatchState {
 					Object.entries(value).filter(([, item]) => isObject(item)),
 				)
 			: {};
-	return {
-		titles: objects(parsed?.titles),
-		entries: objects(parsed?.entries),
-	};
+	const entries = objects(parsed?.entries) as WatchState["entries"];
+	// Entries watched before dates were kept: the last change is the best guess.
+	for (const entry of Object.values(entries))
+		if (entry.watched && entry.watchedAt === undefined)
+			entry.watchedAt = entry.updatedAt;
+	return { titles: objects(parsed?.titles), entries };
 }
 
 /** Every profile file with a name; others are not profiles. */
@@ -94,6 +142,7 @@ function loadProfiles() {
 					name?: unknown;
 					color?: unknown;
 					settings?: unknown;
+					trakt?: unknown;
 			  })
 			| undefined;
 		if (typeof parsed?.name !== "string" || !parsed.name) continue;
@@ -107,6 +156,7 @@ function loadProfiles() {
 				parsed.settings && typeof parsed.settings === "object"
 					? profileSettings(parseRuntimeConfig(parsed.settings))
 					: undefined,
+			trakt: parseTraktLogin(parsed.trakt),
 			watch: parseWatchState(parsed),
 		});
 	}
@@ -121,11 +171,12 @@ function profiles() {
 function saveProfile(id: string) {
 	const stored = profiles().get(id);
 	if (!stored) return;
-	const { profile, settings, watch } = stored;
+	const { profile, settings, trakt, watch } = stored;
 	writeJson(profileFile(id), {
 		name: profile.name,
 		color: profile.color,
 		settings,
+		trakt: storedTraktLogin(trakt),
 		...watch,
 	});
 }
@@ -194,6 +245,26 @@ export function saveProfileSettings(
 		saveProfile(id);
 	} catch (error) {
 		stored.settings = previous;
+		throw error;
+	}
+}
+
+/** The profile's Trakt login, if it has one. */
+export function getTraktLogin(id: string) {
+	const login = profiles().get(id)?.trakt;
+	return login && { ...login };
+}
+
+/** Sets or, with none, removes the profile's Trakt login. Throws when it cannot be written. */
+export function saveTraktLogin(id: string, login: TraktLogin | undefined) {
+	const stored = profiles().get(id);
+	if (!stored) return;
+	const previous = stored.trakt;
+	stored.trakt = login && { ...login };
+	try {
+		saveProfile(id);
+	} catch (error) {
+		stored.trakt = previous;
 		throw error;
 	}
 }

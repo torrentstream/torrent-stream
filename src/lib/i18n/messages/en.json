@@ -226,5 +226,21 @@
 	"Watched": "Watched",
 	"{percent}% watched": "{percent}% watched",
 	"Color {number}": "Color {number}",
-	"Close": "Close"
+	"Close": "Close",
+	"Trakt": "Trakt",
+	"Checking Trakt…": "Checking Trakt…",
+	"Logged in as {name}": "Logged in as {name}",
+	"The Trakt login of this profile expired.": "The Trakt login of this profile expired.",
+	"This profile is not logged in to Trakt.": "This profile is not logged in to Trakt.",
+	"What this profile plays is scrobbled to Trakt. Logging out keeps the watch history here.": "What this profile plays is scrobbled to Trakt. Logging out keeps the watch history here.",
+	"Log in to scrobble what this profile plays to Trakt.": "Log in to scrobble what this profile plays to Trakt.",
+	"Log out": "Log out",
+	"Log in to Trakt": "Log in to Trakt",
+	"The login was declined on Trakt.": "The login was declined on Trakt.",
+	"The code expired. Close this and try again.": "The code expired. Close this and try again.",
+	"Trakt is not available. Try again later.": "Trakt is not available. Try again later.",
+	"Could not log out of Trakt.": "Could not log out of Trakt.",
+	"Open Trakt and enter this code to log this profile in.": "Open Trakt and enter this code to log this profile in.",
+	"Waiting for the code to be entered…": "Waiting for the code to be entered…",
+	"Trakt is not set up in this build.": "Trakt is not set up in this build."
 }

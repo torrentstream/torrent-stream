@@ -336,6 +336,7 @@ export function useTitlePlayback({
 		position: number,
 		duration: number,
 		ended: boolean,
+		stillPlaying: boolean,
 	) => {
 		if (!playing) return;
 		void saveProgress({
@@ -347,6 +348,7 @@ export function useTitlePlayback({
 			duration,
 			watched: ended,
 			stream: parseStream(playing.stream),
+			playing: stillPlaying,
 		});
 	};
 

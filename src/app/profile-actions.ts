@@ -27,6 +27,14 @@ import {
 	type WatchType,
 } from "@/lib/profiles/watch";
 import { applyRuntimeTorrentConfig } from "@/lib/torrent/configuration";
+import {
+	cancelTraktLogin as cancelTraktLoginFor,
+	checkTraktLogin as checkTraktLoginFor,
+	disconnectTrakt as disconnectTraktFor,
+	scrobbleProgress,
+	startTraktLogin as startTraktLoginFor,
+	traktStatus,
+} from "@/lib/trakt/api";
 
 function requireProfile(id: unknown) {
 	if (!isProfileId(id) || !getProfile(id)) throw new Error("Unknown profile.");
@@ -77,6 +85,32 @@ export async function saveProgress(id: unknown, progress: unknown) {
 	changeWatchState(profileId, (state) =>
 		applyProgress(state, input, Date.now()),
 	);
+	// Not waited for: the player need not hear back from Trakt.
+	void scrobbleProgress(profileId, input);
+}
+
+/** Whether the profile is logged in to Trakt, and as whom. */
+export async function getTraktStatus(id: unknown) {
+	return traktStatus(requireProfile(id));
+}
+
+/** Starts a Trakt login for the profile: a code to enter on Trakt. */
+export async function startTraktLogin(id: unknown) {
+	return startTraktLoginFor(requireProfile(id));
+}
+
+/** Whether the code was entered yet; the login is saved once it was. */
+export async function checkTraktLogin(id: unknown) {
+	return checkTraktLoginFor(requireProfile(id));
+}
+
+export async function cancelTraktLogin(id: unknown) {
+	cancelTraktLoginFor(requireProfile(id));
+}
+
+/** Logs the profile out of Trakt. Its watch history stays. */
+export async function disconnectTrakt(id: unknown) {
+	await disconnectTraktFor(requireProfile(id));
 }
 
 /** A movie or show of the watch history, or an error. */

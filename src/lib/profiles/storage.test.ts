@@ -5,6 +5,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -121,6 +122,29 @@ describe("profile storage", () => {
 			chmodSync(profiles, 0o755);
 		}
 		assert.deepEqual(saved(), before);
+	});
+
+	it("dates entries watched before dates were kept", () => {
+		writeFileSync(
+			file("0badc0de"),
+			JSON.stringify({
+				name: "Old",
+				titles: {},
+				entries: {
+					"movie:1": { position: 0, duration: 1, watched: true, updatedAt: 7 },
+					"movie:2": {
+						position: 9,
+						duration: 99,
+						watched: false,
+						updatedAt: 8,
+					},
+				},
+			}),
+		);
+		global.storedProfiles = undefined;
+		const entries = storage.getWatchState("0badc0de").entries;
+		assert.equal(entries["movie:1"].watchedAt, 7);
+		assert.equal(entries["movie:2"].watchedAt, undefined);
 	});
 
 	it("leaves no temporary files behind", () => {

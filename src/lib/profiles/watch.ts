@@ -18,6 +18,11 @@ export interface WatchEntry {
 	duration: number;
 	/** Stays set while it is played again. */
 	watched: boolean;
+	/**
+	 * When it was last watched: finished playing, or marked by hand when it
+	 * was not watched yet. Set with `watched`.
+	 */
+	watchedAt?: number;
 	updatedAt: number;
 	/** The stream it was last played from, to play it again in one click. */
 	stream?: SavedStream;
@@ -390,6 +395,8 @@ export interface ProgressInput {
 	byHand?: boolean;
 	/** The stream playing; kept from earlier progress when missing. */
 	stream?: SavedStream;
+	/** Still playing, rather than paused or closed; for scrobbling. */
+	playing?: boolean;
 }
 
 const text = (value: unknown, max: number) =>
@@ -460,8 +467,19 @@ export function parseProgressInput(value: unknown): ProgressInput | undefined {
 		watched: input.watched === true,
 		byHand: input.byHand === true,
 		stream: parseStream(input.stream),
+		playing: input.playing === true,
 	};
 }
+
+/** Whether progress ends the video: played to its end, or marked watched. */
+export const endsVideo = (input: ProgressInput) =>
+	input.watched === true ||
+	(input.duration > 0 &&
+		input.position >= watchedPosition(input.duration, input.type === "tv"));
+
+/** Whether progress is recorded at all: a glance does not change the history. */
+export const recordsProgress = (input: ProgressInput) =>
+	endsVideo(input) || input.position >= minimumResumePosition;
 
 /**
  * Records progress in `state`, in place. The first seconds are ignored, and a
@@ -474,17 +492,21 @@ export function applyProgress(
 ) {
 	const key = entryKey(input.type, input.id, input.episode);
 	const entry = state.entries[key];
-	const ended =
-		input.watched === true ||
-		(input.duration > 0 &&
-			input.position >= watchedPosition(input.duration, input.type === "tv"));
+	const ended = endsVideo(input);
 	// Nothing is recorded until it has played long enough to resume, so a
 	// glance does not change the history.
-	if (!ended && input.position < minimumResumePosition) return;
+	if (!recordsProgress(input)) return;
+	// Played to the end it is watched again; a hand mark keeps an earlier date.
+	const watchedAt = !ended
+		? entry?.watchedAt
+		: input.byHand && entry?.watched
+			? (entry.watchedAt ?? now)
+			: now;
 	state.entries[key] = {
 		position: ended ? 0 : input.position,
 		duration: input.duration,
 		watched: ended || entry?.watched === true,
+		watchedAt,
 		updatedAt: now,
 		stream: input.stream ?? entry?.stream,
 	};
@@ -581,6 +603,7 @@ export function markShowWatched(
 				position: 0,
 				duration: entry?.duration ?? 0,
 				watched: true,
+				watchedAt: entry?.watched ? (entry.watchedAt ?? now) : now,
 				updatedAt: now,
 				stream: entry?.stream,
 			};
