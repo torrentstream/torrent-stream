@@ -22,9 +22,13 @@ const links = [
 const iconClass =
 	"inline-flex size-10 items-center justify-center rounded-md transition hover:bg-accent hover:text-accent-foreground";
 
-/** What there is to continue, and the torrents running: numbers for the menu. */
-function useCounts(): Record<string, number> {
+/**
+ * What there is to continue, and the torrents running: numbers for the menu.
+ * The torrents start from the count the page was rendered with.
+ */
+function useCounts(initialTorrents: number): Record<string, number> {
 	const torrents = useSWR("torrent-count", getTorrentCount, {
+		fallbackData: initialTorrents,
 		refreshInterval: 5000,
 	});
 	return {
@@ -54,12 +58,17 @@ function CountBadge({
 	);
 }
 
-export function NavigationBar() {
+export function NavigationBar({
+	initialTorrentCount,
+}: {
+	/** The torrents running when the page was rendered. */
+	initialTorrentCount: number;
+}) {
 	const { t } = useLanguage();
 	const pathname = usePathname();
 	const router = useRouter();
 	const [open, setOpen] = useState(false);
-	const counts = useCounts();
+	const counts = useCounts(initialTorrentCount);
 	const name = (href: string, label: string) =>
 		counts[href] ? `${t(label)} (${counts[href]})` : t(label);
 	return (
