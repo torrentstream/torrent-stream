@@ -31,13 +31,16 @@ import {
 	cancelTraktLogin as cancelTraktLoginFor,
 	checkTraktLogin as checkTraktLoginFor,
 	disconnectTrakt as disconnectTraktFor,
-	queueHistoryChange,
 	scrobbleProgress,
 	startTraktLogin as startTraktLoginFor,
-	syncTraktHistoryBriefly,
 	traktStatus,
 } from "@/lib/trakt/api";
 import { markChange, showMarkChange } from "@/lib/trakt/changes";
+import {
+	queueHistoryChange,
+	syncTraktHistory,
+	traktHas,
+} from "@/lib/trakt/sync";
 
 function requireProfile(id: unknown) {
 	if (!isProfileId(id) || !getProfile(id)) throw new Error("Unknown profile.");
@@ -77,7 +80,8 @@ export async function removeProfile(id: unknown) {
 
 export async function getProfileWatchState(id: unknown): Promise<WatchState> {
 	if (!isProfileId(id) || !getProfile(id)) return { titles: {}, entries: {} };
-	await syncTraktHistoryBriefly(id, 1500);
+	// Waited out in full: the page shows meanwhile.
+	await syncTraktHistory(id);
 	return getWatchState(id);
 }
 
@@ -96,6 +100,7 @@ export async function saveProgress(id: unknown, progress: unknown) {
 					input.id,
 					input.episode,
 					now,
+					traktHas(profileId),
 				)
 			: undefined;
 	changeWatchState(profileId, (state) => applyProgress(state, input, now));
@@ -116,7 +121,12 @@ export async function startTraktLogin(id: unknown) {
 
 /** Whether the code was entered yet; the login is saved once it was. */
 export async function checkTraktLogin(id: unknown) {
-	return checkTraktLoginFor(requireProfile(id));
+	const profileId = requireProfile(id);
+	const result = await checkTraktLoginFor(profileId);
+	// The history is brought in behind the login, which shows at once: the
+	// watch state asked for next waits for it.
+	if (result === "connected") void syncTraktHistory(profileId, true);
+	return result;
 }
 
 export async function cancelTraktLogin(id: unknown) {
@@ -170,7 +180,12 @@ export async function markShowWatched(id: unknown, show: unknown) {
 	const input = parseShowInput(show);
 	if (!input) throw new Error("Invalid show.");
 	const now = Date.now();
-	const mark = showMarkChange(getWatchState(profileId), input, now);
+	const mark = showMarkChange(
+		getWatchState(profileId),
+		input,
+		now,
+		traktHas(profileId),
+	);
 	changeWatchState(profileId, (state) => markShowWatchedIn(state, input, now));
 	if (mark) queueHistoryChange(profileId, mark);
 }

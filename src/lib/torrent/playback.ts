@@ -45,7 +45,7 @@ function getPendingAdd(uri: string) {
 	return undefined;
 }
 
-function startAdd({ uri, provider, account }: TorrentRequest) {
+function startAdd({ uri, provider, account, tracker }: TorrentRequest) {
 	const client = getTorrentClient();
 	const storage = getRuntimeConfig().config.storage;
 	const added = client.add(uri, {
@@ -81,7 +81,8 @@ function startAdd({ uri, provider, account }: TorrentRequest) {
 		ready: wait.ready.then((result) => {
 			clearTimeout(deadline);
 			if (pendingAdds.get(uri) === pending) pendingAdds.delete(uri);
-			if (result !== "failed") registerTorrent(result, provider, uri, account);
+			if (result !== "failed")
+				registerTorrent(result, provider, uri, account, tracker);
 			return result;
 		}),
 	};

@@ -242,7 +242,7 @@
 	"Could not log out of Trakt.": "Could not log out of Trakt.",
 	"Open Trakt and enter this code to log this profile in.": "Open Trakt and enter this code to log this profile in.",
 	"Waiting for the code to be entered…": "Waiting for the code to be entered…",
-	"Trakt is not set up in this build.": "Trakt is not set up in this build.",
 	"Titles last played longer ago stay off Continue watching. 0 shows them all.": "Titles last played longer ago stay off Continue watching. 0 shows them all.",
-	"days": "days"
+	"days": "days",
+	"Importing the Trakt watch history…": "Importing the Trakt watch history…"
 }

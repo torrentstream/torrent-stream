@@ -41,12 +41,43 @@ export interface TraktLogin {
 	expiresAt: number;
 	/** Trakt no longer takes it: the profile has to log in again. */
 	expired?: boolean;
-	/** Trakt's last activities as of the last sync, by what they are of. */
-	activities?: Record<string, string>;
-	/** When Trakt's history was last checked, in milliseconds. */
-	syncedAt?: number;
 	/** Hand changes to the history Trakt has not taken yet, oldest first. */
 	pending?: HistoryChange[];
+	/** Trakt's lists as last read, by name: what leaves one was deleted. */
+	lists?: Partial<Record<string, TraktList>>;
+}
+
+/** One of Trakt's lists as last read. */
+export interface TraktList {
+	/** When it last changed on Trakt, as Trakt says. */
+	activity?: string;
+	/** When it was read, in milliseconds. */
+	at: number;
+	/** What it had, as watch state keys. */
+	keys: string[];
+}
+
+function parseTraktLists(value: unknown) {
+	if (!value || typeof value !== "object") return undefined;
+	return Object.fromEntries(
+		Object.entries(value as Record<string, unknown>).flatMap(([name, list]) => {
+			const { activity, at, keys } = (list ?? {}) as Record<string, unknown>;
+			return typeof at === "number" &&
+				Array.isArray(keys) &&
+				keys.every((key) => typeof key === "string")
+				? [
+						[
+							name,
+							{
+								activity: typeof activity === "string" ? activity : undefined,
+								at,
+								keys: keys as string[],
+							},
+						],
+					]
+				: [];
+		}),
+	);
 }
 
 interface StoredProfile {
@@ -77,14 +108,8 @@ function parseTraktLogin(value: unknown): TraktLogin | undefined {
 			refreshToken: decryptText(login.refreshToken as string),
 			expiresAt: login.expiresAt,
 			expired: login.expired === true || undefined,
-			activities: Object.fromEntries(
-				Object.entries(
-					login.activities && typeof login.activities === "object"
-						? login.activities
-						: {},
-				).filter(([, at]) => typeof at === "string"),
-			),
-			syncedAt: typeof login.syncedAt === "number" ? login.syncedAt : undefined,
+			// `seen`: what the first version of this called it.
+			lists: parseTraktLists(login.lists ?? login.seen),
 			pending: Array.isArray(login.pending)
 				? login.pending.flatMap((change) => parseHistoryChange(change) ?? [])
 				: undefined,
@@ -301,10 +326,11 @@ function saveProfile(id: string) {
 /** Appends watch changes to the profile's log, or folds it in once it is long. */
 function logChanges(id: string, lines: LogLine[]) {
 	const text = lines.map((line) => `${JSON.stringify(line)}\n`).join("");
+	const bytes = Buffer.byteLength(text);
 	const size = logSizes.get(id) ?? { lines: 0, bytes: 0 };
 	if (
 		size.lines + lines.length > maxLogLines ||
-		size.bytes + text.length > maxLogBytes
+		size.bytes + bytes > maxLogBytes
 	) {
 		saveProfile(id);
 		return;
@@ -313,7 +339,7 @@ function logChanges(id: string, lines: LogLine[]) {
 	appendFileSync(logFile(id), text);
 	logSizes.set(id, {
 		lines: size.lines + lines.length,
-		bytes: size.bytes + text.length,
+		bytes: size.bytes + bytes,
 	});
 }
 

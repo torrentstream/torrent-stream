@@ -126,6 +126,19 @@ export function removesPlayback(change: HistoryChange, item: unknown) {
 }
 
 /**
+ * Whether Trakt has a movie or episode (by its watch state key) as watched,
+ * as last read; undefined when not known.
+ */
+export type OnTrakt = (key: string) => boolean | undefined;
+
+/**
+ * Whether a hand mark adds a play to Trakt: for what is not watched here yet,
+ * or (such as history from before the login) is but Trakt does not have.
+ */
+const addsPlay = (before: WatchState, key: string, onTrakt?: OnTrakt) =>
+	!before.entries[key]?.watched || onTrakt?.(key) === false;
+
+/**
  * The change a hand mark makes, given the entry before it: none for what was
  * watched already, so marking again adds no play to Trakt.
  */
@@ -135,8 +148,9 @@ export function markChange(
 	id: number,
 	episode: EpisodeRef | undefined,
 	now: number,
+	onTrakt?: OnTrakt,
 ): HistoryChange | undefined {
-	if (before.entries[entryKey(type, id, episode)]?.watched) return undefined;
+	if (!addsPlay(before, entryKey(type, id, episode), onTrakt)) return undefined;
 	if (type === "tv" && !episode) return undefined;
 	return {
 		kind: "add",
@@ -152,14 +166,15 @@ export function showMarkChange(
 	before: WatchState,
 	show: ShowInput,
 	now: number,
+	onTrakt?: OnTrakt,
 ): HistoryChange | undefined {
 	const episodes = Object.entries(show.seasonEpisodes).flatMap(
 		([season, count]) =>
 			Array.from({ length: count }, (_, index) => ({
 				season: Number(season),
 				episode: index + 1,
-			})).filter(
-				(ref) => !before.entries[entryKey("tv", show.id, ref)]?.watched,
+			})).filter((ref) =>
+				addsPlay(before, entryKey("tv", show.id, ref), onTrakt),
 			),
 	);
 	return episodes.length

@@ -31,6 +31,20 @@ describe("hand marks", () => {
 		);
 	});
 
+	it("add a play for what is watched here but not on Trakt", () => {
+		const before = state({ "movie:603": watched });
+		const missing = () => false;
+		assert.equal(
+			markChange(before, "movie", 603, undefined, now, missing)?.kind,
+			"add",
+		);
+		// Not known: as if Trakt had it.
+		assert.equal(
+			markChange(before, "movie", 603, undefined, now, () => undefined),
+			undefined,
+		);
+	});
+
 	it("add the episodes of a show not watched yet", () => {
 		const before = state({ "tv:1396:1:1": watched });
 		assert.deepEqual(

@@ -3,6 +3,8 @@ export interface TorrentRequest {
 	provider?: string;
 	/** The tracker account it was found with, for trackers with a login. */
 	account?: string;
+	/** The tracker it was found on, as the provider named it. */
+	tracker?: string;
 }
 
 export function serializeTorrentRequest(request: TorrentRequest) {
@@ -23,6 +25,8 @@ export function parseTorrentRequest(value: string): TorrentRequest {
 					typeof parsed.provider === "string" ? parsed.provider : undefined,
 				account:
 					typeof parsed.account === "string" ? parsed.account : undefined,
+				tracker:
+					typeof parsed.tracker === "string" ? parsed.tracker : undefined,
 			};
 		}
 	} catch {

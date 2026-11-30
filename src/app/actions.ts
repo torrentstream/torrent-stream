@@ -27,6 +27,7 @@ import {
 	getStreams,
 	getTorrentByUri,
 	getTorrentProvider,
+	getTorrentTracker,
 } from "@/lib/torrent/streams";
 import { getTransfer } from "@/lib/torrent/transfer";
 
@@ -76,7 +77,10 @@ export async function getTorrents(): Promise<TorrentStats> {
 				const seed = getSeedStats(torrent);
 				return {
 					name: info.name,
-					provider: getProviderName(getTorrentProvider(torrent)),
+					// The tracker it was found on; the provider when it names none.
+					provider:
+						getTorrentTracker(torrent) ||
+						getProviderName(getTorrentProvider(torrent)),
 					infoHash: info.infoHash,
 					streams: info.streams,
 					peers: info.peers,

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { continueWatching, type WatchState } from "@/lib/profiles/watch";
 import {
+	followTraktRemovals,
 	mergeTraktHistory,
 	parseEpisodeHistory,
 	parsePlayback,
@@ -110,6 +111,20 @@ describe("mergeTraktHistory", () => {
 			stream: undefined,
 		});
 		assert.equal(state.titles["movie:603"].hidden, undefined);
+	});
+
+	it("leaves what Trakt has the same as here untouched", () => {
+		const state = empty();
+		const history = {
+			watched: [{ type: "movie" as const, id: 603, watchedAt: now - day }],
+			paused: [],
+		};
+		mergeTraktHistory(state, history);
+		const entry = state.entries["movie:603"];
+		const title = state.titles["movie:603"];
+		mergeTraktHistory(state, history);
+		assert.equal(state.entries["movie:603"], entry);
+		assert.equal(state.titles["movie:603"], title);
 	});
 
 	it("keeps what was played here later", () => {
@@ -233,5 +248,96 @@ describe("mergeTraktHistory", () => {
 			],
 		});
 		assert.equal(state.titles["movie:603"].hidden, undefined);
+	});
+});
+
+describe("followTraktRemovals", () => {
+	const watched = (updatedAt: number) => ({
+		position: 0,
+		duration: 6000,
+		watched: true,
+		watchedAt: updatedAt,
+		updatedAt,
+	});
+	const paused = (updatedAt: number, isWatched = false) => ({
+		position: 600,
+		duration: 6000,
+		watched: isWatched,
+		updatedAt,
+	});
+	const withTitle = (state: WatchState, key: string) => {
+		const [type, id] = key.split(":");
+		state.titles[`${type}:${id}`] = {
+			type: type as "movie" | "tv",
+			id: Number(id),
+			updatedAt: 1,
+		};
+		return state;
+	};
+
+	it("unwatches what was deleted from Trakt's history", () => {
+		const state = withTitle(empty(), "movie:603");
+		state.entries["movie:603"] = watched(now - day);
+		followTraktRemovals(
+			state,
+			{ watched: [{ key: "movie:603", since: now }] },
+			new Set(),
+		);
+		assert.equal(state.entries["movie:603"], undefined);
+		assert.equal(state.titles["movie:603"], undefined);
+	});
+
+	it("keeps what was played here since Trakt last had it", () => {
+		const state = withTitle(empty(), "movie:603");
+		state.entries["movie:603"] = watched(now + 1);
+		followTraktRemovals(
+			state,
+			{ watched: [{ key: "movie:603", since: now }] },
+			new Set(),
+		);
+		assert.ok(state.entries["movie:603"]);
+	});
+
+	it("unwatches a deleted episode, leaving the rest of the show", () => {
+		const state = withTitle(empty(), "tv:1396");
+		state.entries["tv:1396:1:1"] = watched(now - day);
+		state.entries["tv:1396:1:2"] = watched(now - day);
+		followTraktRemovals(
+			state,
+			{ watched: [{ key: "tv:1396:1:2", since: now }] },
+			new Set(),
+		);
+		assert.deepEqual(Object.keys(state.entries), ["tv:1396:1:1"]);
+	});
+
+	it("forgets where a deleted paused one was", () => {
+		const state = withTitle(empty(), "movie:603");
+		state.entries["movie:603"] = paused(now - day);
+		state.entries["movie:604"] = paused(now - day, true);
+		followTraktRemovals(
+			state,
+			{
+				paused: [
+					{ key: "movie:603", since: now },
+					{ key: "movie:604", since: now },
+				],
+			},
+			new Set(),
+		);
+		assert.equal(state.entries["movie:603"], undefined);
+		// Watched before: it stays watched, without the position.
+		assert.equal(state.entries["movie:604"].position, 0);
+		assert.equal(state.entries["movie:604"].watched, true);
+	});
+
+	it("takes a paused one Trakt now has as watched as finished", () => {
+		const state = withTitle(empty(), "movie:603");
+		state.entries["movie:603"] = paused(now - day);
+		followTraktRemovals(
+			state,
+			{ paused: [{ key: "movie:603", since: now }] },
+			new Set(["movie:603"]),
+		);
+		assert.equal(state.entries["movie:603"].position, 600);
 	});
 });

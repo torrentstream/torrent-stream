@@ -95,7 +95,7 @@ export function watchedPosition(duration: number, episode: boolean) {
 	return duration - (episode ? Math.min(left, 120) : left);
 }
 /** Positions this close to the start are not worth resuming. */
-const minimumResumePosition = 30;
+export const minimumResumePosition = 30;
 
 export function titleKey(type: WatchType, id: number) {
 	return `${type}:${id}`;

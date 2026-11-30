@@ -4,6 +4,7 @@ import {
 	createContext,
 	useCallback,
 	useContext,
+	useEffect,
 	useMemo,
 	useState,
 } from "react";
@@ -84,12 +85,15 @@ export function ProfileProvider({
 	initialProfileId,
 	initialWatch,
 	continueWatchingDays,
+	traktPending,
 	children,
 }: {
 	initialProfiles: Profile[];
 	initialProfileId?: string;
 	initialWatch?: WatchState;
 	continueWatchingDays: number;
+	/** A Trakt sync was still going when the server rendered the page. */
+	traktPending: boolean;
 	children: React.ReactNode;
 }) {
 	// Sent with the page, so not asked for again until the window is focused.
@@ -129,6 +133,12 @@ export function ProfileProvider({
 		{ fallbackData: initialWatch, revalidateOnMount: false },
 	);
 	const watch = watchData ?? emptyState;
+
+	// A Trakt sync slower than the page went on without it: what it brings
+	// in is asked for once, as the request waits for it.
+	useEffect(() => {
+		if (profileId && traktPending) void mutate(watchKey(profileId));
+	}, [profileId, traktPending]);
 
 	// Changes show at once on the profile they are for, once its state is
 	// there; the server applies the same change.

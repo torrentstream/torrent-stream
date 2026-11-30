@@ -1,10 +1,13 @@
 // Trakt's watch history, read from its API and merged into a profile's watch
-// state. Nothing here talks to Trakt. The merge only adds and updates: what
-// came from Trakt stays when the profile logs out.
+// state. Nothing here talks to Trakt. The merge only adds and updates, and
+// what was deleted on Trakt is followed while logged in: what came from Trakt
+// stays when the profile logs out.
 
 import {
+	clearProgress,
 	type EpisodeRef,
 	entryKey,
+	minimumResumePosition,
 	positiveInteger,
 	titleKey,
 	type WatchState,
@@ -37,7 +40,7 @@ export interface TraktHistory {
 	paused: TraktPaused[];
 }
 
-const record = (value: unknown): Record<string, unknown> =>
+export const record = (value: unknown): Record<string, unknown> =>
 	value && typeof value === "object" && !Array.isArray(value)
 		? (value as Record<string, unknown>)
 		: {};
@@ -136,8 +139,6 @@ export function parsePlayback(value: unknown): TraktPaused[] {
  * app's own scrobbles coming back: it changes nothing here.
  */
 const sameActivity = 5 * 60 * 1000;
-/** Positions this close to the start are not worth resuming. */
-const minimumResumePosition = 30;
 
 const newer = (at: number, than: number | undefined) =>
 	than === undefined || at > than + sameActivity;
@@ -179,7 +180,7 @@ export function mergeTraktHistory(state: WatchState, history: TraktHistory) {
 		const key = entryKey(item.type, item.id, item.episode);
 		const entry = state.entries[key];
 		const later = newer(item.watchedAt, entry?.updatedAt);
-		state.entries[key] = {
+		const next = {
 			// Finished on Trakt after it was last played here.
 			position: later ? 0 : (entry?.position ?? 0),
 			duration: entry?.duration ?? 0,
@@ -190,6 +191,16 @@ export function mergeTraktHistory(state: WatchState, history: TraktHistory) {
 				: Math.max(entry?.updatedAt ?? 0, item.watchedAt),
 			stream: entry?.stream,
 		};
+		// Replaced only when it changes: profile storage writes what is new,
+		// and most of the history is the same on every sync.
+		if (
+			!entry ||
+			entry.position !== next.position ||
+			!entry.watched ||
+			entry.watchedAt !== next.watchedAt ||
+			entry.updatedAt !== next.updatedAt
+		)
+			state.entries[key] = next;
 		touchTitle(state, item.type, item.id, item.episode, item.watchedAt);
 	}
 	const paused = history.paused.toSorted((a, b) => a.pausedAt - b.pausedAt);
@@ -210,5 +221,62 @@ export function mergeTraktHistory(state: WatchState, history: TraktHistory) {
 			stream: entry?.stream,
 		};
 		touchTitle(state, item.type, item.id, item.episode, item.pausedAt);
+	}
+}
+
+/** A movie or episode of one of Trakt's lists. */
+export type TraktItem = Pick<TraktWatched, "type" | "id" | "episode">;
+
+/** The watch state keys of what a list of Trakt's has. */
+export const traktKeys = (items: TraktItem[]) =>
+	items.map((item) => entryKey(item.type, item.id, item.episode));
+
+/** The movie or episode a watch state key is of, or undefined. */
+function parseEntryKey(key: string) {
+	const [type, id, season, episode] = key.split(":");
+	if (type === "movie" && positiveInteger(Number(id)) && season === undefined)
+		return { type: "movie" as const, id: Number(id) };
+	const ref = episodeRef(Number(season), Number(episode));
+	return type === "tv" && positiveInteger(Number(id)) && ref
+		? { type: "tv" as const, id: Number(id), episode: ref }
+		: undefined;
+}
+
+/** A movie or episode Trakt had at `since`, and no longer has. */
+export interface TraktRemoval {
+	key: string;
+	since: number;
+}
+
+/**
+ * Follows what was deleted on Trakt, in place: what left its watched list is
+ * no longer watched here, what left its paused list no longer resumes. Not
+ * what was played here since Trakt last had it, nor (for paused ones) what
+ * Trakt now has as watched: finished, not deleted.
+ */
+export function followTraktRemovals(
+	state: WatchState,
+	removed: { watched?: TraktRemoval[]; paused?: TraktRemoval[] },
+	stillWatched: ReadonlySet<string>,
+) {
+	for (const { key, since } of removed.watched ?? []) {
+		const entry = state.entries[key];
+		const item = parseEntryKey(key);
+		if (!entry || !item || entry.updatedAt > since) continue;
+		clearProgress(state, item.type, item.id, item.episode);
+	}
+	for (const { key, since } of removed.paused ?? []) {
+		const entry = state.entries[key];
+		const item = parseEntryKey(key);
+		if (
+			!entry ||
+			!item ||
+			stillWatched.has(key) ||
+			entry.updatedAt > since ||
+			entry.position === 0
+		)
+			continue;
+		if (entry.watched) state.entries[key] = { ...entry, position: 0 };
+		else clearProgress(state, item.type, item.id, item.episode);
 	}
 }
