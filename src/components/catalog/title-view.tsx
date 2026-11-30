@@ -8,7 +8,7 @@ import { useLanguage } from "@/components/language-provider";
 import { useProfiles } from "@/components/profiles/profile-provider";
 import { useTitleWatch } from "@/components/profiles/title-watch";
 import { longPressClass } from "@/components/profiles/watch-actions";
-import { ProgressBar, useWatchMarks } from "@/components/profiles/watch-ui";
+import { ProgressBar, useCardActions } from "@/components/profiles/watch-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,10 +29,7 @@ import {
 	entryKey,
 	progressShare,
 	regularSeasonEpisodes,
-	resumePosition,
-	type SeasonEpisodes,
 	type WatchEntry,
-	type WatchState,
 } from "@/lib/profiles/watch";
 import { FilterSelect } from "./filter-select";
 import { LoadError } from "./load-state";
@@ -41,10 +38,11 @@ import {
 	StreamListSkeleton,
 	StreamPicker,
 } from "./stream-picker";
-import { TextDialog } from "./text-dialog";
 import {
 	catalogFetchOptions,
 	fetchShared,
+	playLabel,
+	playStart,
 	type StreamList,
 	seasonKey,
 	sortedEpisodes,
@@ -65,51 +63,6 @@ const episodeGridClass =
 	"grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 const episodeCardClass =
 	"flex min-w-0 flex-col overflow-hidden rounded-xl border shadow-xs";
-
-/**
- * What the play button starts: for shows the episode to continue with, else
- * the first of `firstSeason`; and whether it resumes.
- */
-function playStart(
-	watch: WatchState,
-	type: MediaType,
-	id: number,
-	seasonEpisodes?: SeasonEpisodes,
-	firstSeason?: number,
-) {
-	const next =
-		type === "tv" ? continueEpisode(watch, id, seasonEpisodes) : undefined;
-	const ref =
-		type === "movie"
-			? undefined
-			: (next ??
-				(firstSeason === undefined
-					? undefined
-					: { season: firstSeason, episode: 1 }));
-	return {
-		ref,
-		continues: Boolean(next),
-		resumes:
-			resumePosition(watch.entries[entryKey(type, id, ref)]) !== undefined,
-	};
-}
-
-/** What the play button says for what it starts (see `playStart`). */
-function playLabel(
-	t: ReturnType<typeof useLanguage>["t"],
-	type: MediaType,
-	{ ref, continues, resumes }: ReturnType<typeof playStart>,
-) {
-	if (type === "movie" || !ref)
-		return resumes ? t("Resume watching") : t("Start watching");
-	if (!continues) return t("Start S{season} E{episode}", { ...ref });
-	return t(
-		resumes
-			? "Resume S{season} E{episode}"
-			: "Continue with S{season} E{episode}",
-		{ ...ref },
-	);
-}
 
 /**
  * Placeholder for a whole title page: the poster and details, followed by the
@@ -333,27 +286,20 @@ function TitleContent({
 			watched: true,
 			byHand: true,
 		});
-	// The whole description, from the info button on the poster.
-	const [aboutOpen, setAboutOpen] = useState(false);
+	// Where "Start watching" begins a show: the first regular season.
+	const start = playStart(watch, type, title.id, title);
+	const canPlay = type === "movie" || Boolean(start.ref);
+	// Its actions, from the poster: the page's own play button among them.
 	const poster = useTitleWatch({
 		type,
 		id: title.id,
 		name,
 		details: title,
 		overview: title.overview,
-		onInfo: title.overview ? () => setAboutOpen(true) : undefined,
+		play: canPlay
+			? { label: playLabel(t, type, start), onClick: () => resume(start.ref) }
+			: undefined,
 	});
-
-	// Where "Start watching" begins a show: the first regular season.
-	const firstSeason =
-		seasons.find((item) => item.season_number > 0) ?? seasons[0];
-	const start = playStart(
-		watch,
-		type,
-		title.id,
-		seasonEpisodes,
-		firstSeason?.season_number,
-	);
 
 	return (
 		<>
@@ -391,7 +337,7 @@ function TitleContent({
 							watched={poster.progress.watched}
 							className="inset-x-px bottom-px rounded-b-lg"
 						/>
-						{poster.marks}
+						{poster.actions}
 					</div>
 					<div className="min-w-0 flex-1">
 						<h1 className="text-2xl font-bold tracking-tight sm:text-4xl">
@@ -433,15 +379,7 @@ function TitleContent({
 						<p className="mt-6 line-clamp-4 max-w-3xl text-sm leading-7 text-foreground/80">
 							{title.overview || t("No synopsis available.")}
 						</p>
-						{title.overview && (
-							<TextDialog
-								open={aboutOpen}
-								onOpenChange={setAboutOpen}
-								title={name}
-								text={title.overview}
-							/>
-						)}
-						{(type === "movie" || start.ref) && (
+						{canPlay && (
 							<div className="mt-6 flex flex-wrap items-center gap-3">
 								<Button
 									size="lg"
@@ -519,6 +457,7 @@ function TitleContent({
 												key={item.id}
 												item={item}
 												subject={`${t("S{season} E{episode}", { ...ref })} · ${item.name}`}
+												show={name}
 												entry={watch.entries[entryKey("tv", title.id, ref)]}
 												selected={episode?.id === item.id}
 												onSelect={() => selectEpisode(ref)}
@@ -579,6 +518,7 @@ function parseLinkedEpisode(
 function EpisodeCard({
 	item,
 	subject,
+	show,
 	entry,
 	selected,
 	onSelect,
@@ -587,7 +527,10 @@ function EpisodeCard({
 	onMarkUnwatched,
 }: {
 	item: Episode;
+	/** Its number and name, under the dialog's heading. */
 	subject: string;
+	/** The show's name, the dialog's heading. */
+	show: string;
 	entry: WatchEntry | undefined;
 	selected: boolean;
 	/** Shows its streams, to choose one. */
@@ -598,29 +541,21 @@ function EpisodeCard({
 	onMarkUnwatched: () => void;
 }) {
 	const { t, language } = useLanguage();
-	const [textOpen, setTextOpen] = useState(false);
 	const cardId = useId();
-	const { press, marks } = useWatchMarks({
-		subject,
-		watched: Boolean(entry?.watched),
-		onMarkWatched,
-		onMarkUnwatched,
-		onPlay,
-		overview: item.overview,
+	const { press, actions } = useCardActions({
+		title: show,
+		detail: subject,
 		// The whole description, as the card has room for two lines.
-		onInfo: item.overview ? () => setTextOpen(true) : undefined,
+		description: item.overview || undefined,
+		onPlay,
+		onMarkWatched: entry?.watched ? undefined : onMarkWatched,
+		onMarkUnwatched: entry?.watched ? onMarkUnwatched : undefined,
 	});
 	return (
 		<div className="group/watch relative min-w-0">
-			<button
-				type="button"
-				aria-pressed={selected}
-				// Its name and date, not the whole synopsis.
-				aria-labelledby={`${cardId}-name`}
-				aria-describedby={`${cardId}-date`}
-				{...press}
-				onClick={onSelect}
-				className={`group ${episodeCardClass} ${longPressClass} h-full w-full text-left transition hover:border-foreground/30 ${selected ? "border-foreground/40 bg-accent" : "bg-card"}`}
+			{/* The whole card selects it, through its name; the play button sits above. */}
+			<div
+				className={`group relative ${episodeCardClass} ${longPressClass} h-full transition hover:border-foreground/30 has-[[aria-pressed]:focus-visible]:outline-2 has-[[aria-pressed]:focus-visible]:outline-teal-400 ${selected ? "border-foreground/40 bg-accent" : "bg-card"}`}
 			>
 				<span className="relative block aspect-video w-full overflow-hidden bg-secondary">
 					{item.still_path ? (
@@ -654,33 +589,47 @@ function EpisodeCard({
 					)}
 					<ProgressBar share={progressShare(entry)} watched={entry?.watched} />
 				</span>
-				<span className="block min-w-0 flex-1 p-4">
-					<span id={`${cardId}-name`} className="block font-medium">
-						{item.name}
-					</span>
-					<span
-						id={`${cardId}-date`}
-						className="mt-1 block text-xs text-muted-foreground"
-					>
-						{formatDate(item.air_date, language) || t("Air date TBA")}
-						{item.runtime
-							? ` · ${t("{minutes} min", { minutes: item.runtime })}`
-							: ""}
-					</span>
-					<span className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
+				<div className="min-w-0 flex-1 p-4">
+					<div className="flex items-center gap-3">
+						<div className="min-w-0 flex-1">
+							<button
+								type="button"
+								aria-pressed={selected}
+								// Its name and date, not the whole synopsis.
+								aria-describedby={`${cardId}-date`}
+								{...press}
+								onClick={onSelect}
+								className="block text-left font-medium outline-none after:absolute after:inset-0 after:content-['']"
+							>
+								{item.name}
+							</button>
+							<span
+								id={`${cardId}-date`}
+								className="mt-1 block text-xs text-muted-foreground"
+							>
+								{formatDate(item.air_date, language) || t("Air date TBA")}
+								{item.runtime
+									? ` · ${t("{minutes} min", { minutes: item.runtime })}`
+									: ""}
+							</span>
+						</div>
+						<button
+							type="button"
+							onClick={onPlay}
+							aria-label={t("Play {title}", { title: subject })}
+							title={t("Play episode")}
+							// Like the play button of a stream, lit by its own hover: the card's selects.
+							className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary transition hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
+						>
+							<Play className="size-4 fill-current" />
+						</button>
+					</div>
+					<p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
 						{item.overview || t("No synopsis available.")}
-					</span>
-				</span>
-			</button>
-			{marks}
-			{item.overview && (
-				<TextDialog
-					open={textOpen}
-					onOpenChange={setTextOpen}
-					title={subject}
-					text={item.overview}
-				/>
-			)}
+					</p>
+				</div>
+			</div>
+			{actions}
 		</div>
 	);
 }

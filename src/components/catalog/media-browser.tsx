@@ -45,7 +45,7 @@ function TitleCard({ title }: { title: CatalogTitle }) {
 	const { t } = useLanguage();
 	const type = title.media_type;
 	const name = titleName(title);
-	const { progress, press, marks } = useTitleWatch({
+	const { progress, press, actions } = useTitleWatch({
 		type,
 		id: title.id,
 		name,
@@ -92,7 +92,7 @@ function TitleCard({ title }: { title: CatalogTitle }) {
 					{type === "tv" ? t("TV show") : t("Movie")}
 				</p>
 			</Link>
-			{marks}
+			{actions}
 		</div>
 	);
 }
