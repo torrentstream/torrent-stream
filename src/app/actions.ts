@@ -25,11 +25,10 @@ import {
 	destroyTorrent,
 	getSeedStats,
 	getStreams,
-	getTorrentAccount,
 	getTorrentByUri,
 	getTorrentProvider,
-	getUploaded,
 } from "@/lib/torrent/streams";
+import { getTransfer } from "@/lib/torrent/transfer";
 
 export interface TorrentStats {
 	torrents: {
@@ -45,8 +44,6 @@ export interface TorrentStats {
 		downloadSpeed: string;
 		uploadSpeed: string;
 		seeding: boolean;
-		/** The tracker account it was found with, for trackers with a login. */
-		account?: string;
 		historicalSpeeds: {
 			date: Date;
 			download: number;
@@ -86,11 +83,10 @@ export async function getTorrents(): Promise<TorrentStats> {
 					size: info.readableSize,
 					progress: info.readableProgress,
 					downloaded: info.readableDownloaded,
-					uploaded: getReadableSize(getUploaded(torrent)),
+					uploaded: info.readableUploaded,
 					downloadSpeed: info.readableDownloadSpeed,
 					uploadSpeed: info.readableUploadSpeed,
 					seeding: seed?.seeding ?? false,
-					account: getTorrentAccount(torrent),
 					historicalSpeeds: info.historicalSpeeds,
 					files: info.files
 						.filter((file) => file.streamed)
@@ -127,11 +123,12 @@ export async function getPlaybackStats(uri: string, fileIndex: number) {
 		getTorrentByUri(request.uri) ?? (await getTorrentClient().get(request.uri));
 	if (!torrent || torrent.destroyed) return null;
 	const file = torrent.files[fileIndex];
+	const transfer = getTransfer(torrent);
 	return {
 		ready: torrent.ready,
 		peers: torrent.numPeers,
-		download: getReadableSize(torrent.downloadSpeed),
-		upload: getReadableSize(torrent.uploadSpeed),
+		download: getReadableSize(transfer.downloadSpeed),
+		upload: getReadableSize(transfer.uploadSpeed),
 		downloaded:
 			getRuntimeConfig().config.storage.mode === "file"
 				? getReadableSize(file ? getFileDownloaded(torrent, file) : 0)

@@ -1,5 +1,7 @@
 export const seedRequirementCheckInterval = 60 * 60 * 1000;
-export const seedRequirementGracePeriod = 8 * 60 * 60 * 1000;
+// Covers the tracker hearing of a partial download at its next scheduled
+// announce (usually 30 to 60 minutes) and updating its list.
+export const seedRequirementGracePeriod = 2 * 60 * 60 * 1000;
 // Checks also run on every configuration change, so the confirming check must
 // be a later scheduled one rather than simply the next one.
 export const seedRequirementConfirmationDelay =

@@ -11,19 +11,9 @@ import type { Torrent } from "webtorrent";
 import { deploymentConfig } from "@/lib/config/runtime";
 import { logger } from "@/lib/logging/logger";
 import { claimSeed, type SeedOwner, sameSeedOwner } from "./seed-owner";
+import type { TransferTotals } from "./transfer-count";
 
-/**
- * Counts what a torrent uploaded over every time it was added: the record's
- * total when it was added this time, and the torrent's own count from then.
- */
-export interface UploadCounter {
-	base: number;
-	offset: number;
-}
-
-// What was downloaded is not kept: the torrent knows what its store holds.
-interface SeedRecord {
-	uploaded: number;
+interface SeedRecord extends TransferTotals {
 	addedAt: number;
 	files: string[];
 	provider?: string;
@@ -33,7 +23,6 @@ interface SeedRecord {
 
 declare global {
 	var seedRecordsMap: Record<string, SeedRecord> | undefined;
-	var torrentShutdownHandlersRegistered: boolean | undefined;
 }
 
 const stateFile = join(deploymentConfig.configPath, "torrents.json");
@@ -57,6 +46,8 @@ function loadSeedRecords(): Record<string, SeedRecord> {
 		) {
 			throw new Error("Seed state is not an object");
 		}
+		const count = (field: unknown) =>
+			typeof field === "number" && field >= 0 ? field : 0;
 		return Object.fromEntries(
 			Object.entries(parsed).map(([infoHash, value]) => {
 				const record =
@@ -66,7 +57,8 @@ function loadSeedRecords(): Record<string, SeedRecord> {
 				return [
 					infoHash,
 					{
-						uploaded: typeof record.uploaded === "number" ? record.uploaded : 0,
+						uploaded: count(record.uploaded),
+						downloaded: count(record.downloaded),
 						addedAt:
 							typeof record.addedAt === "number" &&
 							Number.isFinite(record.addedAt)
@@ -116,48 +108,6 @@ export function flushSeedRecords(force = false) {
 	}
 }
 
-if (!global.torrentShutdownHandlersRegistered) {
-	global.torrentShutdownHandlersRegistered = true;
-	const shutdown = () => {
-		flushSeedRecords(true);
-		process.exit(0);
-	};
-	process.once("SIGTERM", shutdown);
-	process.once("SIGINT", shutdown);
-}
-
-export function getUploadedTotal(torrent: Torrent, counter: UploadCounter) {
-	return counter.base + Math.max(0, torrent.uploaded - counter.offset);
-}
-
-export function updateSeedRecord(
-	torrent: Torrent,
-	counter: UploadCounter | undefined,
-) {
-	if (!counter) return;
-	const record = seedRecords[torrent.infoHash];
-	if (!record) return;
-	const uploaded = getUploadedTotal(torrent, counter);
-	if (record.uploaded === uploaded) return;
-	record.uploaded = uploaded;
-	seedRecordsDirty = true;
-}
-
-/**
- * Continues the upload count of a torrent whose seed record is `owner`'s,
- * whether or not it is seeded for now: it uploads while it streams either
- * way. Another account's uploads are not added to it.
- */
-export function trackUploads(
-	torrent: Torrent,
-	owner: SeedOwner,
-): UploadCounter | undefined {
-	const record = seedRecords[torrent.infoHash];
-	return record && sameSeedOwner(record, owner)
-		? { base: record.uploaded, offset: torrent.uploaded }
-		: undefined;
-}
-
 /**
  * Makes the seed record of a torrent `owner`'s, whose torrent file is the one
  * loaded, and keeps that file to resume with. Returns whether it is theirs:
@@ -176,10 +126,11 @@ export function claimSeedRecord(
 			logger.info(
 				`Seeding taken over by ${owner.account} from ${record.account}: ${torrent.name} (${torrent.infoHash})`,
 			);
-		// Starting over: the tracker counts this account from here, and its
-		// seed requirement runs from now.
+		// Its seed requirement runs from now, and the tracker counts this
+		// account from here.
 		seedRecords[torrent.infoHash] = {
 			uploaded: 0,
+			downloaded: 0,
 			addedAt: Date.now(),
 			files: record?.files ?? [],
 			provider: owner.provider,
@@ -198,6 +149,28 @@ export function claimSeedRecord(
 	}
 	flushSeedRecords(true);
 	return true;
+}
+
+/** What `owner`'s tracker has of a torrent, while its seed record is theirs. */
+export function getSeedTotals(infoHash: string, owner: SeedOwner) {
+	const record = seedRecords[infoHash];
+	return record && sameSeedOwner(record, owner)
+		? { uploaded: record.uploaded, downloaded: record.downloaded }
+		: undefined;
+}
+
+/** Keeps them at once, so that a crash cannot leave them behind the tracker. */
+export function saveSeedTotals(
+	infoHash: string,
+	owner: SeedOwner,
+	totals: TransferTotals,
+) {
+	const record = seedRecords[infoHash];
+	if (!record || !sameSeedOwner(record, owner)) return;
+	record.uploaded = totals.uploaded;
+	record.downloaded = totals.downloaded;
+	seedRecordsDirty = true;
+	flushSeedRecords(true);
 }
 
 export function recordStreamedFile(infoHash: string, filePath: string) {

@@ -8,7 +8,7 @@ import {
 	recordSeedCheck,
 	recordSeedCheckFailure,
 } from "@/lib/search/provider-status";
-import { getTorrentClient, sessionAnnounceOpts } from "./clients";
+import { getTorrentClient } from "./clients";
 import {
 	dropSeedRecord,
 	flushSeedRecords,
@@ -27,6 +27,7 @@ import {
 	registerTorrent,
 	schedulePause,
 } from "./streams";
+import { announceOpts, trackTransfer } from "./transfer";
 
 declare global {
 	var seedRequirementInterval: NodeJS.Timeout | undefined;
@@ -160,7 +161,7 @@ export async function resumeSeedingTorrents() {
 						path: getRuntimeConfig().config.storage.path,
 						destroyStoreOnDestroy: true,
 						deselect: true,
-						getAnnounceOpts: sessionAnnounceOpts,
+						getAnnounceOpts: announceOpts,
 					},
 					(torrent) => {
 						registerTorrent(
@@ -176,6 +177,7 @@ export async function resumeSeedingTorrents() {
 						done();
 					},
 				);
+				trackTransfer(torrent);
 				torrent.once("error", () => {
 					logger.warn(`Resume failed, preserving seed record: ${infoHash}`);
 					done();
