@@ -2,13 +2,19 @@ import { randomBytes } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { deploymentConfig } from "@/lib/config/runtime";
+import { deploymentConfig } from "@/lib/config/deployment";
+import {
+	type ProfileSettings,
+	parseRuntimeConfig,
+	profileSettings,
+} from "@/lib/config/schema";
 import { logger } from "@/lib/logging/logger";
 import {
 	isProfileColor,
@@ -18,19 +24,22 @@ import {
 	type WatchState,
 } from "./watch";
 
-// profiles.json lists the profiles; profiles/<id>.json holds each one's watch
-// state. Both are kept in memory and written whole, through a temporary file.
+// profiles/<id>.json holds a profile: its name and colour, its settings and
+// its watch state. Profiles are kept in memory and each written whole,
+// through a temporary file.
 
-declare global {
-	var profileList: Profile[] | undefined;
-	var profileWatchStates: Map<string, WatchState> | undefined;
+interface StoredProfile {
+	profile: Profile;
+	/** Its own settings; without them it uses the defaults. */
+	settings?: ProfileSettings;
+	watch: WatchState;
 }
 
-const profilesFile = join(deploymentConfig.configPath, "profiles.json");
-const watchDirectory = join(deploymentConfig.configPath, "profiles");
+declare global {
+	var storedProfiles: Map<string, StoredProfile> | undefined;
+}
 
-if (!global.profileWatchStates) global.profileWatchStates = new Map();
-const watchStates = global.profileWatchStates;
+const profileDirectory = join(deploymentConfig.configPath, "profiles");
 
 function writeJson(file: string, value: unknown) {
 	mkdirSync(join(file, ".."), { recursive: true });
@@ -55,75 +64,9 @@ function readJson(file: string): unknown {
 	}
 }
 
-function loadProfiles(): Profile[] {
-	const parsed = readJson(profilesFile) as { profiles?: unknown } | undefined;
-	if (!Array.isArray(parsed?.profiles)) return [];
-	return parsed.profiles.flatMap((value): Profile[] => {
-		const { id, name, color } = (value ?? {}) as Record<string, unknown>;
-		return isProfileId(id) && typeof name === "string" && name
-			? [{ id, name, color: isProfileColor(color) ? color : profileColors[0] }]
-			: [];
-	});
-}
+const profileFile = (id: string) => join(profileDirectory, `${id}.json`);
 
-function profiles() {
-	global.profileList ??= loadProfiles();
-	return global.profileList;
-}
-
-function saveProfiles() {
-	writeJson(profilesFile, { profiles: profiles() });
-}
-
-export function listProfiles(): Profile[] {
-	return profiles().map((profile) => ({ ...profile }));
-}
-
-export function getProfile(id: string) {
-	return profiles().find((profile) => profile.id === id);
-}
-
-/** A new profile; its colour as the profile form chose it (checked). */
-export function createProfile(name: string, color: string = profileColors[0]) {
-	const profile: Profile = {
-		id: randomBytes(4).toString("hex"),
-		name,
-		color,
-	};
-	profiles().push(profile);
-	saveProfiles();
-	return { ...profile };
-}
-
-export function updateProfile(
-	id: string,
-	changes: { name?: string; color?: string },
-) {
-	const profile = getProfile(id);
-	if (!profile) return undefined;
-	if (changes.name) profile.name = changes.name;
-	if (changes.color) profile.color = changes.color;
-	saveProfiles();
-	return { ...profile };
-}
-
-export function deleteProfile(id: string) {
-	const list = profiles();
-	const index = list.findIndex((profile) => profile.id === id);
-	if (index < 0) return false;
-	list.splice(index, 1);
-	saveProfiles();
-	watchStates.delete(id);
-	rmSync(watchFile(id), { force: true });
-	return true;
-}
-
-function watchFile(id: string) {
-	return join(watchDirectory, `${id}.json`);
-}
-
-function loadWatchState(id: string): WatchState {
-	const parsed = readJson(watchFile(id)) as Partial<WatchState> | undefined;
+function parseWatchState(parsed: Partial<WatchState> | undefined): WatchState {
 	const isObject = (value: unknown): value is Record<string, never> =>
 		Boolean(value) && typeof value === "object" && !Array.isArray(value);
 	// A hand-edited file keeps what still reads as titles and entries.
@@ -139,14 +82,125 @@ function loadWatchState(id: string): WatchState {
 	};
 }
 
-/** The profile's watch state, loaded on first use. Mutate it via `changeWatchState`. */
-export function getWatchState(id: string): WatchState {
-	let state = watchStates.get(id);
-	if (!state) {
-		state = loadWatchState(id);
-		watchStates.set(id, state);
+/** Every profile file with a name; others are not profiles. */
+function loadProfiles() {
+	const stored = new Map<string, StoredProfile>();
+	if (!existsSync(profileDirectory)) return stored;
+	for (const file of readdirSync(profileDirectory)) {
+		const id = file.replace(/\.json$/, "");
+		if (id === file || !isProfileId(id)) continue;
+		const parsed = readJson(profileFile(id)) as
+			| (Partial<WatchState> & {
+					name?: unknown;
+					color?: unknown;
+					settings?: unknown;
+			  })
+			| undefined;
+		if (typeof parsed?.name !== "string" || !parsed.name) continue;
+		stored.set(id, {
+			profile: {
+				id,
+				name: parsed.name,
+				color: isProfileColor(parsed.color) ? parsed.color : profileColors[0],
+			},
+			settings:
+				parsed.settings && typeof parsed.settings === "object"
+					? profileSettings(parseRuntimeConfig(parsed.settings))
+					: undefined,
+			watch: parseWatchState(parsed),
+		});
 	}
-	return state;
+	return stored;
+}
+
+function profiles() {
+	global.storedProfiles ??= loadProfiles();
+	return global.storedProfiles;
+}
+
+function saveProfile(id: string) {
+	const stored = profiles().get(id);
+	if (!stored) return;
+	const { profile, settings, watch } = stored;
+	writeJson(profileFile(id), {
+		name: profile.name,
+		color: profile.color,
+		settings,
+		...watch,
+	});
+}
+
+/** The profiles, by name. */
+export function listProfiles(): Profile[] {
+	return [...profiles().values()]
+		.map(({ profile }) => ({ ...profile }))
+		.sort((a, b) =>
+			a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+		);
+}
+
+export function getProfile(id: string) {
+	return profiles().get(id)?.profile;
+}
+
+/** A new profile; its colour as the profile form chose it (checked). */
+export function createProfile(name: string, color: string = profileColors[0]) {
+	const profile: Profile = {
+		id: randomBytes(4).toString("hex"),
+		name,
+		color,
+	};
+	profiles().set(profile.id, { profile, watch: { titles: {}, entries: {} } });
+	saveProfile(profile.id);
+	return { ...profile };
+}
+
+export function updateProfile(
+	id: string,
+	changes: { name?: string; color?: string },
+) {
+	const profile = getProfile(id);
+	if (!profile) return undefined;
+	if (changes.name) profile.name = changes.name;
+	if (changes.color) profile.color = changes.color;
+	saveProfile(id);
+	return { ...profile };
+}
+
+export function deleteProfile(id: string) {
+	if (!profiles().delete(id)) return false;
+	rmSync(profileFile(id), { force: true });
+	return true;
+}
+
+/** The profile's own settings, if it has any. */
+export function getProfileSettings(id: string) {
+	return profiles().get(id)?.settings;
+}
+
+/**
+ * Sets the profile's own settings, or with none, back to the defaults. Throws
+ * when they cannot be written, and keeps the ones it had.
+ */
+export function saveProfileSettings(
+	id: string,
+	settings: ProfileSettings | undefined,
+) {
+	const stored = profiles().get(id);
+	if (!stored) return;
+	const previous = stored.settings;
+	stored.settings = settings;
+	try {
+		saveProfile(id);
+	} catch (error) {
+		stored.settings = previous;
+		throw error;
+	}
+}
+
+/** The profile's watch state. Mutate it via `changeWatchState`. */
+export function getWatchState(id: string): WatchState {
+	return profiles().get(id)?.watch ?? { titles: {}, entries: {} };
 }
 
 /** Changes the profile's watch state, and writes it. */
@@ -154,10 +208,11 @@ export function changeWatchState(
 	id: string,
 	change: (state: WatchState) => void,
 ) {
-	const state = getWatchState(id);
-	change(state);
+	const stored = profiles().get(id);
+	if (!stored) return;
+	change(stored.watch);
 	try {
-		writeJson(watchFile(id), state);
+		saveProfile(id);
 	} catch (error) {
 		logger.error(error, `Could not save watch state of profile ${id}`);
 	}

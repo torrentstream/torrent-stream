@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import type { Torrent } from "webtorrent";
-import { deploymentConfig } from "@/lib/config/runtime";
+import { deploymentConfig } from "@/lib/config/deployment";
 import { logger } from "@/lib/logging/logger";
 import { claimSeed, type SeedOwner, sameSeedOwner } from "./seed-owner";
 import type { TransferTotals } from "./transfer-count";
@@ -30,8 +30,11 @@ const stateFile = join(deploymentConfig.configPath, "torrents.json");
 let seedRecordsDirty = false;
 let lastSeedFlush = 0;
 
+// The torrent file of each seed record, to resume seeding with.
+const metainfoDirectory = join(deploymentConfig.configPath, "torrents");
+
 export function metainfoFile(infoHash: string) {
-	return join(deploymentConfig.configPath, `${infoHash}.torrent`);
+	return join(metainfoDirectory, `${infoHash}.torrent`);
 }
 
 function loadSeedRecords(): Record<string, SeedRecord> {
@@ -90,7 +93,24 @@ function loadSeedRecords(): Record<string, SeedRecord> {
 	}
 }
 
-if (!global.seedRecordsMap) global.seedRecordsMap = loadSeedRecords();
+/** Moves torrent files kept next to config.json into their own folder. */
+function moveMetainfoFiles(records: Record<string, SeedRecord>) {
+	for (const infoHash of Object.keys(records)) {
+		const old = join(deploymentConfig.configPath, `${infoHash}.torrent`);
+		if (!existsSync(old) || existsSync(metainfoFile(infoHash))) continue;
+		try {
+			mkdirSync(metainfoDirectory, { recursive: true });
+			renameSync(old, metainfoFile(infoHash));
+		} catch (error) {
+			logger.error(error);
+		}
+	}
+}
+
+if (!global.seedRecordsMap) {
+	global.seedRecordsMap = loadSeedRecords();
+	moveMetainfoFiles(global.seedRecordsMap);
+}
 
 export const seedRecords = global.seedRecordsMap;
 
@@ -139,7 +159,7 @@ export function claimSeedRecord(
 		seedRecordsDirty = true;
 	}
 	try {
-		mkdirSync(deploymentConfig.configPath, { recursive: true });
+		mkdirSync(metainfoDirectory, { recursive: true });
 		// The previous owner's file announces to their tracker address.
 		if (claim === "takeover" || !existsSync(metainfoFile(torrent.infoHash))) {
 			writeFileSync(metainfoFile(torrent.infoHash), torrent.torrentFile);

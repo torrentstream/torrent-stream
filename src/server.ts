@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { parse } from "node:url";
 import next from "next";
-import { deploymentConfig } from "./lib/config/runtime";
+import { deploymentConfig } from "./lib/config/deployment";
 import { forwardContentLength } from "./lib/content-length";
 import { logger } from "./lib/logging/logger";
 
