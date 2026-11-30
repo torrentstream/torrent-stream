@@ -1,6 +1,6 @@
 import { useLanguage } from "@/components/language-provider";
 import type { RuntimeConfig } from "@/lib/config/schema";
-import { PasswordField, Section } from "./fields";
+import { NumberField, PasswordField, Section } from "./fields";
 
 export function MetadataCard({
 	config,
@@ -39,6 +39,20 @@ export function MetadataCard({
 					.
 				</p>
 			</div>
+			<NumberField
+				label="Continue watching"
+				description={t(
+					"Titles last played longer ago stay off Continue watching. 0 shows them all.",
+				)}
+				unit={t("days")}
+				min={0}
+				value={config.continueWatchingDays}
+				onChange={(value) =>
+					update((next) => {
+						next.continueWatchingDays = Math.round(value);
+					})
+				}
+			/>
 		</Section>
 	);
 }

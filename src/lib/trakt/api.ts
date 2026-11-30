@@ -1,10 +1,18 @@
 import { logger } from "@/lib/logging/logger";
 import {
+	changeWatchState,
 	getTraktLogin,
 	saveTraktLogin,
 	type TraktLogin,
 } from "@/lib/profiles/storage";
 import type { ProgressInput } from "@/lib/profiles/watch";
+import {
+	mergeTraktHistory,
+	parseEpisodeHistory,
+	parsePlayback,
+	parseWatchedMovies,
+	type TraktHistory,
+} from "./history";
 import { ScrobbleFilter, scrobbleFor } from "./scrobble";
 
 // Each profile logs in to Trakt on its own, with the device code flow: the
@@ -192,6 +200,8 @@ export async function checkTraktLogin(profileId: string): Promise<LoginCheck> {
 	pending.delete(profileId);
 	saveTraktLogin(profileId, loginFrom(token, username ?? "Trakt"));
 	scrobbles.forget(profileId);
+	// Brought in at once, so the history is there when the login shows.
+	await syncTraktHistory(profileId, true);
 	return "connected";
 }
 
@@ -223,13 +233,19 @@ async function refresh(profileId: string, app: TraktApp, login: TraktLogin) {
 	});
 	if (response.status === 400 || response.status === 401) {
 		logger.warn(`Trakt login of profile ${profileId} expired`);
-		saveTraktLogin(profileId, { ...login, expired: true });
+		saveTraktLogin(profileId, {
+			...(getTraktLogin(profileId) ?? login),
+			expired: true,
+		});
 		return undefined;
 	}
 	if (!response.ok)
 		throw new Error(`Trakt token refresh failed: ${response.status}`);
 	const token = (await response.json()) as TokenResponse;
-	saveTraktLogin(profileId, loginFrom(token, login.username));
+	saveTraktLogin(profileId, {
+		...(getTraktLogin(profileId) ?? login),
+		...loginFrom(token, login.username),
+	});
 	return token.access_token;
 }
 
@@ -296,4 +312,138 @@ export async function scrobbleProgress(
 		scrobbles.forget(profileId);
 		logger.warn(error, `Trakt scrobble ${scrobble.action} failed`);
 	}
+}
+
+declare global {
+	var traktSyncs: Map<string, Promise<void>> | undefined;
+}
+global.traktSyncs ??= new Map();
+const syncs = global.traktSyncs;
+
+/** Trakt is asked for news at most this often per profile. */
+const syncInterval = 5 * 60 * 1000;
+
+/** The JSON of a request as the profile's Trakt user, or undefined. */
+async function readJson(profileId: string, path: string) {
+	const response = await authorized(profileId, path);
+	if (response?.ok) return (await response.json()) as unknown;
+	if (response)
+		logger.warn({ status: response.status }, `Trakt ${path} failed`);
+	return undefined;
+}
+
+/** Trakt's largest page. */
+const pageLimit = 250;
+
+/**
+ * Every page of a list as the profile's Trakt user, or undefined when one
+ * cannot be read: Trakt pages its lists, by 100 unless asked for more.
+ */
+async function readAllPages(profileId: string, path: string) {
+	const items: unknown[] = [];
+	const separator = path.includes("?") ? "&" : "?";
+	for (let page = 1; ; page++) {
+		const paged = `${path}${separator}page=${page}&limit=${pageLimit}`;
+		const response = await authorized(profileId, paged);
+		if (!response?.ok) {
+			if (response)
+				logger.warn({ status: response.status }, `Trakt ${paged} failed`);
+			return undefined;
+		}
+		const value = (await response.json()) as unknown;
+		if (!Array.isArray(value)) return undefined;
+		items.push(...value);
+		const pages = Number(response.headers.get("x-pagination-page-count"));
+		if (!(page < pages) || !value.length) return items;
+	}
+}
+
+const record = (value: unknown): Record<string, unknown> =>
+	value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+
+/** The activities a sync follows, by name, from `/sync/last_activities`. */
+function followedActivities(value: unknown) {
+	const movies = record(record(value).movies);
+	const episodes = record(record(value).episodes);
+	const named = {
+		moviesWatched: movies.watched_at,
+		episodesWatched: episodes.watched_at,
+		moviesPaused: movies.paused_at,
+		episodesPaused: episodes.paused_at,
+	};
+	return Object.fromEntries(
+		Object.entries(named).filter(
+			(pair): pair is [string, string] => typeof pair[1] === "string",
+		),
+	);
+}
+
+async function sync(profileId: string, force: boolean) {
+	const login = getTraktLogin(profileId);
+	const now = Date.now();
+	if (!login || login.expired || !traktApp()) return;
+	if (!force && login.syncedAt && now - login.syncedAt < syncInterval) return;
+	const latest = followedActivities(
+		await readJson(profileId, "/sync/last_activities"),
+	);
+	if (!Object.keys(latest).length) return;
+	const changed = (...names: string[]) =>
+		force || names.some((name) => latest[name] !== login.activities?.[name]);
+	// What was read is recorded as seen; what failed is asked for again.
+	const seen = { ...login.activities };
+	const history: TraktHistory = { watched: [], paused: [] };
+	const read = async (
+		names: string[],
+		path: string,
+		take: (value: unknown) => void,
+	) => {
+		if (!changed(...names)) return;
+		const value = await readAllPages(profileId, path);
+		if (value === undefined) return;
+		take(value);
+		for (const name of names) if (latest[name]) seen[name] = latest[name];
+	};
+	await read(["moviesWatched"], "/sync/watched/movies", (value) =>
+		history.watched.push(...parseWatchedMovies(value)),
+	);
+	await read(["episodesWatched"], "/sync/history/episodes", (value) =>
+		history.watched.push(...parseEpisodeHistory(value)),
+	);
+	await read(
+		["moviesPaused", "episodesPaused"],
+		"/sync/playback?extended=full",
+		(value) => history.paused.push(...parsePlayback(value)),
+	);
+	if (history.watched.length || history.paused.length)
+		changeWatchState(profileId, (state) => mergeTraktHistory(state, history));
+	const current = getTraktLogin(profileId);
+	// Logged out meanwhile: nothing to remember.
+	if (current && !current.expired)
+		saveTraktLogin(profileId, { ...current, activities: seen, syncedAt: now });
+}
+
+/**
+ * Brings Trakt's watch history into the profile's, when it changed on Trakt
+ * since the last time; `force` reads all of it. Never throws.
+ */
+export function syncTraktHistory(profileId: string, force = false) {
+	let running = syncs.get(profileId);
+	if (!running) {
+		running = sync(profileId, force)
+			.catch((error) => logger.warn(error, "Trakt history sync failed"))
+			.finally(() => syncs.delete(profileId));
+		syncs.set(profileId, running);
+	}
+	return running;
+}
+
+/**
+ * Syncs, waiting at most `wait` milliseconds for it: a page is not held up
+ * by a slow Trakt, which finishes in the background.
+ */
+export function syncTraktHistoryBriefly(profileId: string, wait: number) {
+	return Promise.race([
+		syncTraktHistory(profileId),
+		new Promise<void>((resolve) => setTimeout(resolve, wait)),
+	]);
 }

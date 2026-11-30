@@ -240,17 +240,33 @@ function continueItem(
 }
 
 /**
+ * The earliest time a title was played at to be continued, for a window of
+ * `days` (the setting); undefined for no limit.
+ */
+export function continueSince(days: number, now: number) {
+	return days > 0 ? now - days * 24 * 60 * 60 * 1000 : undefined;
+}
+
+/** Whether a title belongs in "Continue watching" at all. */
+const continuable = (title: WatchTitle, since: number | undefined) =>
+	!title.hidden && (since === undefined || title.updatedAt >= since);
+
+/**
  * Titles to continue, most recent first: movies and episodes in progress, and
  * the next episode of shows whose last played episode was watched. `fresh`
- * holds shows' episode counts when newer than the saved ones.
+ * holds shows' episode counts when newer than the saved ones. Titles last
+ * played before `since` are left out.
  */
 export function continueWatching(
 	state: WatchState,
 	fresh: Record<number, SeasonEpisodes | undefined> = {},
+	since?: number,
 ): ContinueItem[] {
 	return Object.values(state.titles)
 		.flatMap((title) => {
-			const item = !title.hidden && continueItem(state, title, fresh[title.id]);
+			const item =
+				continuable(title, since) &&
+				continueItem(state, title, fresh[title.id]);
 			return item ? [item] : [];
 		})
 		.sort((a, b) => b.title.updatedAt - a.title.updatedAt);
@@ -260,10 +276,10 @@ export function continueWatching(
  * Shows watched up to the last episode their saved counts know of: a newer
  * episode may have aired since.
  */
-export function caughtUpShows(state: WatchState) {
+export function caughtUpShows(state: WatchState, since?: number) {
 	return Object.values(state.titles).flatMap((title) =>
 		title.type === "tv" &&
-		!title.hidden &&
+		continuable(title, since) &&
 		title.last &&
 		state.entries[entryKey("tv", title.id, title.last)]?.watched &&
 		!episodeAfter(title.last, title.seasonEpisodes)

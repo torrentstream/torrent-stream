@@ -25,6 +25,7 @@ import {
 import {
 	type ContinueItem,
 	caughtUpShows,
+	continueSince,
 	continueWatching,
 	regularSeasonEpisodes,
 	resumePosition,
@@ -43,8 +44,9 @@ const itemKey = (item: ContinueItem) => `${item.title.type}-${item.title.id}`;
  */
 export function useContinueItems() {
 	const { language } = useLanguage();
-	const { watch } = useProfiles();
-	const caughtUp = caughtUpShows(watch);
+	const { watch, continueWatchingDays } = useProfiles();
+	const since = continueSince(continueWatchingDays, Date.now());
+	const caughtUp = caughtUpShows(watch, since);
 	const fresh = useSWR(
 		caughtUp.length ? ["caught-up", language, ...caughtUp] : null,
 		async () =>
@@ -62,7 +64,7 @@ export function useContinueItems() {
 			),
 		catalogFetchOptions,
 	);
-	return continueWatching(watch, fresh.data);
+	return continueWatching(watch, fresh.data, since);
 }
 
 export function ContinueWatching({ type }: { type?: WatchType }) {

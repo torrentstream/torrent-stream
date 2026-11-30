@@ -37,7 +37,7 @@ import {
 // The profiles and their watch state live on the server; each browser only
 // remembers which profile it is, in a cookie the server renders with.
 const emptyState: WatchState = { titles: {}, entries: {} };
-const watchKey = (id: string) => ["watch-state", id];
+export const watchKey = (id: string) => ["watch-state", id];
 
 interface ProfileContextValue {
 	profiles: Profile[];
@@ -50,6 +50,8 @@ interface ProfileContextValue {
 	pickerRequired: boolean;
 	setPickerOpen: (open: boolean) => void;
 	watch: WatchState;
+	/** Days back "Continue watching" reaches; 0 for no limit. */
+	continueWatchingDays: number;
 	saveProgress: (input: ProgressInput) => Promise<void>;
 	clearWatched: (type: WatchType, id: number, episode?: EpisodeRef) => void;
 	hideTitle: (type: WatchType, id: number) => void;
@@ -81,11 +83,13 @@ export function ProfileProvider({
 	initialProfiles,
 	initialProfileId,
 	initialWatch,
+	continueWatchingDays,
 	children,
 }: {
 	initialProfiles: Profile[];
 	initialProfileId?: string;
 	initialWatch?: WatchState;
+	continueWatchingDays: number;
 	children: React.ReactNode;
 }) {
 	// Sent with the page, so not asked for again until the window is focused.
@@ -164,6 +168,7 @@ export function ProfileProvider({
 			pickerRequired,
 			setPickerOpen,
 			watch,
+			continueWatchingDays,
 			// Applied as the server applies it, after the same checks.
 			saveProgress: async (progress) => {
 				const input = parseProgressInput(progress);
@@ -209,6 +214,7 @@ export function ProfileProvider({
 			pickerOpen,
 			pickerRequired,
 			watch,
+			continueWatchingDays,
 			change,
 		],
 	);

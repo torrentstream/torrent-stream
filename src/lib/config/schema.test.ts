@@ -18,6 +18,7 @@ describe("server and profile settings", () => {
 		assert.equal("storage" in profile, false);
 		assert.equal("torrent" in profile, false);
 		assert.deepEqual(Object.keys(profile).sort(), [
+			"continueWatchingDays",
 			"language",
 			"opensubtitles",
 			"providers",

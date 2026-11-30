@@ -87,6 +87,8 @@ export interface RuntimeConfig {
 		autoplayRemux: boolean;
 	};
 	tmdbApiKey: string;
+	/** Days back "Continue watching" reaches; 0 for no limit. */
+	continueWatchingDays: number;
 	opensubtitles: {
 		apiKey: string;
 		username: string;
@@ -140,6 +142,7 @@ export function createDefaultRuntimeConfig(): RuntimeConfig {
 			autoplayRemux: false,
 		},
 		tmdbApiKey: "",
+		continueWatchingDays: 30,
 		opensubtitles: {
 			apiKey: "",
 			username: "",
@@ -373,6 +376,11 @@ export function parseRuntimeConfig(value: unknown): RuntimeConfig {
 			),
 		},
 		tmdbApiKey: string(root.tmdbApiKey, "").trim(),
+		continueWatchingDays: number(
+			root.continueWatchingDays,
+			defaults.continueWatchingDays,
+			{ integer: true },
+		),
 		opensubtitles: {
 			apiKey: string(opensubtitles.apiKey, "").trim(),
 			username: string(opensubtitles.username, "").trim(),
