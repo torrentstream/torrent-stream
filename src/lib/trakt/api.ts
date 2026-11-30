@@ -6,6 +6,7 @@ import {
 	type TraktLogin,
 } from "@/lib/profiles/storage";
 import type { ProgressInput } from "@/lib/profiles/watch";
+import { type HistoryChange, historyRequest, removesPlayback } from "./changes";
 import {
 	mergeTraktHistory,
 	parseEpisodeHistory,
@@ -36,10 +37,16 @@ function traktApp(): TraktApp | undefined {
 	return TRAKT_CLIENT_ID ? { clientId: TRAKT_CLIENT_ID } : undefined;
 }
 
-function send(app: TraktApp, path: string, body?: object, token?: string) {
+function send(
+	app: TraktApp,
+	path: string,
+	body?: object,
+	token?: string,
+	method = body ? "POST" : "GET",
+) {
 	const host = path.startsWith("/oauth/") ? auth : api;
 	return fetch(`${host}${path}`, {
-		method: body ? "POST" : "GET",
+		method,
 		headers: {
 			"Content-Type": "application/json",
 			"User-Agent": "torrent-stream/1.0",
@@ -265,7 +272,12 @@ function refreshOnce(profileId: string, app: TraktApp, login: TraktLogin) {
 const refreshMargin = 5 * 60 * 1000;
 
 /** Sends a request as the profile's Trakt user; undefined without a login. */
-async function authorized(profileId: string, path: string, body?: object) {
+async function authorized(
+	profileId: string,
+	path: string,
+	body?: object,
+	method?: string,
+) {
 	const app = traktApp();
 	const login = getTraktLogin(profileId);
 	if (!app || !login || login.expired) return undefined;
@@ -274,14 +286,14 @@ async function authorized(profileId: string, path: string, body?: object) {
 			? login.accessToken
 			: await refreshOnce(profileId, app, login);
 	if (!token) return undefined;
-	const response = await send(app, path, body, token);
+	const response = await send(app, path, body, token, method);
 	if (response.status !== 401) return response;
 	// Revoked or run out early: one more try with a new token. Refresh tokens
 	// work once, so with the one saved last.
 	const latest = getTraktLogin(profileId);
 	if (!latest || latest.expired) return undefined;
 	const renewed = await refreshOnce(profileId, app, latest);
-	return renewed ? send(app, path, body, renewed) : undefined;
+	return renewed ? send(app, path, body, renewed, method) : undefined;
 }
 
 /** Tells Trakt about playback, when the profile is logged in. Never throws. */
@@ -379,6 +391,8 @@ function followedActivities(value: unknown) {
 }
 
 async function sync(profileId: string, force: boolean) {
+	// Hand changes first: read before them, Trakt's history would undo them.
+	if (!(await sendHistoryChanges(profileId))) return;
 	const login = getTraktLogin(profileId);
 	const now = Date.now();
 	if (!login || login.expired || !traktApp()) return;
@@ -446,4 +460,105 @@ export function syncTraktHistoryBriefly(profileId: string, wait: number) {
 		syncTraktHistory(profileId),
 		new Promise<void>((resolve) => setTimeout(resolve, wait)),
 	]);
+}
+
+declare global {
+	var traktHistoryChanges: Map<string, Promise<boolean>> | undefined;
+}
+global.traktHistoryChanges ??= new Map();
+const sending = global.traktHistoryChanges;
+
+/**
+ * Queues a hand change to the history for Trakt, when the profile is logged
+ * in, and sends it. Never throws.
+ */
+export function queueHistoryChange(profileId: string, change: HistoryChange) {
+	const login = getTraktLogin(profileId);
+	if (!login || login.expired || !traktApp()) return;
+	try {
+		saveTraktLogin(profileId, {
+			...login,
+			pending: [...(login.pending ?? []), change],
+		});
+	} catch (error) {
+		logger.warn(error, "Could not queue a Trakt history change");
+		return;
+	}
+	void sendHistoryChanges(profileId);
+}
+
+/** Takes the oldest queued change off the queue, as saved now. */
+function dropOldestChange(profileId: string) {
+	const login = getTraktLogin(profileId);
+	if (login?.pending?.length)
+		saveTraktLogin(profileId, { ...login, pending: login.pending.slice(1) });
+}
+
+/** Removes Trakt's paused position of what a change removes. */
+async function removePlayback(profileId: string, change: HistoryChange) {
+	const response = await authorized(profileId, "/sync/playback");
+	if (!response?.ok) return response;
+	const items = (await response.json()) as { id?: unknown }[];
+	for (const item of items) {
+		if (!removesPlayback(change, item) || typeof item.id !== "number") continue;
+		const removed = await authorized(
+			profileId,
+			`/sync/playback/${item.id}`,
+			undefined,
+			"DELETE",
+		);
+		if (!removed || (!removed.ok && removed.status !== 404)) return removed;
+	}
+	return response;
+}
+
+/**
+ * Whether Trakt answered for good: took it, or refused it in a way that
+ * trying again does not fix.
+ */
+function settled(response: Response | undefined) {
+	if (!response) return false;
+	const { ok, status } = response;
+	return ok || (status >= 400 && status < 500 && status !== 429);
+}
+
+async function sendQueued(profileId: string) {
+	for (;;) {
+		const change = getTraktLogin(profileId)?.pending?.[0];
+		if (!change) return true;
+		const { path, body } = historyRequest(change);
+		let response = await authorized(profileId, path, body);
+		// Its paused position would bring it back with the next sync.
+		if (response?.ok && change.kind === "remove")
+			response = await removePlayback(profileId, change);
+		if (!settled(response)) {
+			if (response)
+				logger.warn(
+					{ status: response.status },
+					`Trakt ${path} failed, trying again later`,
+				);
+			return false;
+		}
+		if (!response?.ok)
+			logger.warn({ status: response?.status }, `Trakt refused ${path}`);
+		dropOldestChange(profileId);
+	}
+}
+
+/**
+ * Sends the queued hand changes, in order, one round at a time per profile.
+ * Whether none is left. Never throws.
+ */
+function sendHistoryChanges(profileId: string) {
+	let running = sending.get(profileId);
+	if (!running) {
+		running = sendQueued(profileId)
+			.catch((error) => {
+				logger.warn(error, "Trakt history change failed, trying again later");
+				return false;
+			})
+			.finally(() => sending.delete(profileId));
+		sending.set(profileId, running);
+	}
+	return running;
 }
