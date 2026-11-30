@@ -2,16 +2,16 @@
 
 import { Film } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import useSWR from "swr";
 import { posterGridClass } from "@/components/catalog/grid";
 import {
 	catalogFetchOptions,
 	titleKey as catalogTitleKey,
 	fetchCached,
+	StartPlayback,
 	seasonKey,
-	useTitlePlayback,
+	titlePageHref,
 } from "@/components/catalog/title-playback";
 import { useLanguage } from "@/components/language-provider";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,32 +26,15 @@ import {
 	type ContinueItem,
 	caughtUpShows,
 	continueWatching,
-	type EpisodeRef,
 	regularSeasonEpisodes,
 	resumePosition,
-	type WatchTitle,
 	type WatchType,
 } from "@/lib/profiles/watch";
 import { useProfiles } from "./profile-provider";
-import {
-	longPressClass,
-	useLongPress,
-	WatchActionsDialog,
-} from "./watch-actions";
-import {
-	InfoButton,
-	ProgressBar,
-	RemoveFromRowButton,
-	WatchCorner,
-} from "./watch-ui";
+import { longPressClass } from "./watch-actions";
+import { ProgressBar, useCardActions } from "./watch-ui";
 
 const itemKey = (item: ContinueItem) => `${item.title.type}-${item.title.id}`;
-
-/** The page of a title, opened on an episode for shows. */
-const titleHref = (title: WatchTitle, episode?: EpisodeRef) =>
-	episode
-		? `/tv/${title.id}?season=${episode.season}&episode=${episode.episode}`
-		: `/${title.type}/${title.id}`;
 
 /** The profile's unfinished movies and shows, newest first. */
 /**
@@ -119,9 +102,8 @@ export function ContinueWatching({ type }: { type?: WatchType }) {
 
 /**
  * Plays a "Continue watching" item: the stream it was playing, or for an
- * episode not started yet, the same release or quality as the one before it.
- * Without either, the automatic choice. Opens the title's streams when even
- * that finds nothing, so the viewer can choose.
+ * episode not started yet, the same release or quality as the one before it
+ * (see `StartPlayback`).
  */
 function ContinuePlayback({
 	item,
@@ -130,31 +112,16 @@ function ContinuePlayback({
 	item: ContinueItem;
 	onDone: () => void;
 }) {
-	const router = useRouter();
-	const { language } = useLanguage();
 	const { title, episode } = item;
-	// For the player's title.
-	const details = useSWR<TitleDetails>(
-		catalogTitleKey(title.type, title.id, language),
-		fetchCatalog,
-		catalogFetchOptions,
+	return (
+		<StartPlayback
+			type={title.type}
+			id={title.id}
+			saved={title}
+			episode={episode}
+			onDone={onDone}
+		/>
 	);
-	const { resume, player } = useTitlePlayback({
-		type: title.type,
-		id: title.id,
-		details: details.data,
-		saved: title,
-		onNoStream: (ref = episode) => {
-			// Opens at the streams, to choose one.
-			const href = titleHref(title, ref);
-			router.push(`${href}${href.includes("?") ? "&" : "?"}streams`);
-			onDone();
-		},
-		onClose: onDone,
-	});
-	// biome-ignore lint/correctness/useExhaustiveDependencies: Starts once.
-	useEffect(() => resume(episode), []);
-	return player;
 }
 
 function ContinueCard({
@@ -166,9 +133,8 @@ function ContinueCard({
 }) {
 	const { t, language } = useLanguage();
 	const { hideTitle } = useProfiles();
-	const [actionsOpen, setActionsOpen] = useState(false);
 	const { title, episode, entry } = item;
-	const href = titleHref(title, episode);
+	const href = titlePageHref(title.type, title.id, episode);
 	// The name and pictures, from TMDB.
 	const details = useSWR<TitleDetails>(
 		catalogTitleKey(title.type, title.id, language),
@@ -181,11 +147,14 @@ function ContinueCard({
 		catalogFetchOptions,
 	);
 	const name = details.data ? titleName(details.data) : "";
-	const still =
+	const episodeDetails =
 		episode &&
 		season.data?.episodes.find(
 			(item) => item.episode_number === episode.episode,
-		)?.still_path;
+		);
+	const still = episodeDetails?.still_path;
+	// The episode's own summary, or the show's while it has none.
+	const summary = episodeDetails?.overview || details.data?.overview;
 	const picture = still
 		? imageUrl(still, "w500")
 		: imageUrl(details.data?.backdrop_path ?? null, "w780");
@@ -223,8 +192,14 @@ function ContinueCard({
 	};
 	const detailId = useId();
 
-	// A long touch opens the actions instead of playing.
-	const press = useLongPress(() => setActionsOpen(true));
+	// A long touch, or the corner button, opens the actions instead of playing.
+	const { press, actions } = useCardActions({
+		title: name,
+		detail,
+		description: summary || undefined,
+		info: href,
+		onRemove: removeFromRow,
+	});
 
 	return (
 		<>
@@ -281,18 +256,7 @@ function ContinueCard({
 					</>
 				)}
 			</Link>
-			<WatchCorner>
-				<InfoButton subject={subject} href={href} />
-				<RemoveFromRowButton subject={subject} onClick={removeFromRow} />
-			</WatchCorner>
-			<WatchActionsDialog
-				open={actionsOpen}
-				onOpenChange={setActionsOpen}
-				title={name}
-				description={detail}
-				info={href}
-				onRemove={removeFromRow}
-			/>
+			{actions}
 		</>
 	);
 }

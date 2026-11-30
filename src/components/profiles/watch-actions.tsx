@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff, Info, Play, X } from "lucide-react";
+import { Eye, EyeOff, Info, Loader2, Play, X } from "lucide-react";
 import Link from "next/link";
 import { type PointerEvent, useRef } from "react";
 import { useLanguage } from "@/components/language-provider";
@@ -82,27 +82,37 @@ export function useLongPress(onLongPress: () => void) {
 /** Classes that keep a long press from selecting text or opening the image menu. */
 export const longPressClass = "select-none [-webkit-touch-callout:none]";
 
-/** The actions a long press opens on touch screens. */
+/** The actions of a card, opened by its info button or a long press. */
 export function WatchActionsDialog({
 	open,
 	onOpenChange,
 	title,
+	detail,
 	description,
 	onMarkWatched,
 	onMarkUnwatched,
 	info,
 	onPlay,
+	playLabel,
+	playPending,
 	onRemove,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	title: string;
+	/** A short line under the title, such as the episode and time left. */
+	detail?: string;
+	/** Its summary. */
 	description?: string;
 	onMarkWatched?: () => void;
 	onMarkUnwatched?: () => void;
 	/** Its page, to open. */
 	info?: string;
 	onPlay?: () => void;
+	/** What the play button says; "Play episode" by default. */
+	playLabel?: string;
+	/** A busy button stands where the play button will be. */
+	playPending?: boolean;
 	/** Takes the title off "Continue watching", keeping its progress. */
 	onRemove?: () => void;
 }) {
@@ -116,9 +126,13 @@ export function WatchActionsDialog({
 			<DialogContent>
 				<DialogHeader>
 					<DialogTitle className="pr-8 leading-snug">{title}</DialogTitle>
-					{description && (
-						<DialogDescription className="max-h-[40vh] overflow-y-auto">
-							{description}
+					{(detail || description) && (
+						<DialogDescription
+							render={<div />}
+							className="max-h-[40vh] space-y-2 overflow-y-auto"
+						>
+							{detail && <p className="text-xs font-medium">{detail}</p>}
+							{description && <p>{description}</p>}
 						</DialogDescription>
 					)}
 				</DialogHeader>
@@ -126,7 +140,18 @@ export function WatchActionsDialog({
 					{onPlay && (
 						<Button size="lg" onClick={run(onPlay)}>
 							<Play className="fill-current" />
-							{t("Play episode")}
+							{playLabel ?? t("Play episode")}
+						</Button>
+					)}
+					{!onPlay && playPending && (
+						<Button
+							size="lg"
+							disabled
+							aria-label={t("Loading")}
+							// Busy, not unavailable: it looks like the button to come.
+							className="disabled:opacity-100"
+						>
+							<Loader2 className="animate-spin" />
 						</Button>
 					)}
 					{info && (

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
 import { useLanguage } from "@/components/language-provider";
 import { useProfiles } from "@/components/profiles/profile-provider";
@@ -13,6 +14,7 @@ import {
 	titleYear,
 } from "@/lib/media/catalog";
 import {
+	continueEpisode,
 	type EpisodeRef,
 	entryKey,
 	episodeAfter,
@@ -20,6 +22,7 @@ import {
 	parseStream,
 	regularSeasonEpisodes,
 	resumePosition,
+	type WatchState,
 	type WatchTitle,
 	titleKey as watchTitleKey,
 } from "@/lib/profiles/watch";
@@ -28,7 +31,8 @@ import { pickNextStream } from "./next-stream";
 import { PlayerOverlay } from "./stream-picker";
 
 // Playing a title: the player, its progress reports and stepping to the
-// previous or next episode. Used by the title page and by "Continue watching".
+// previous or next episode. Used by the title page, "Continue watching" and
+// the title cards.
 
 export const catalogFetchOptions = {
 	revalidateOnFocus: false,
@@ -386,4 +390,116 @@ export function useTitlePlayback({
 		/>
 	);
 	return { play, resume, player };
+}
+
+/** The first regular season of a show with episodes, else its first. */
+function firstSeasonOf(details?: TitleDetails) {
+	const seasons = (details?.seasons ?? [])
+		.filter((season) => season.episode_count > 0)
+		.sort((a, b) => a.season_number - b.season_number);
+	return (seasons.find((season) => season.season_number > 0) ?? seasons[0])
+		?.season_number;
+}
+
+/**
+ * What the play button of a title starts: for shows the episode to continue
+ * with, else the first of `firstSeason` (by default the first regular season,
+ * unknown until `details` load); and whether it resumes.
+ */
+export function playStart(
+	watch: WatchState,
+	type: MediaType,
+	id: number,
+	details?: TitleDetails,
+	firstSeason = firstSeasonOf(details),
+) {
+	const next =
+		type === "tv"
+			? continueEpisode(watch, id, regularSeasonEpisodes(details))
+			: undefined;
+	const ref =
+		type === "movie"
+			? undefined
+			: (next ??
+				(firstSeason === undefined
+					? undefined
+					: { season: firstSeason, episode: 1 }));
+	return {
+		ref,
+		continues: Boolean(next),
+		resumes:
+			resumePosition(watch.entries[entryKey(type, id, ref)]) !== undefined,
+	};
+}
+
+/** What the play button says for what it starts (see `playStart`). */
+export function playLabel(
+	t: ReturnType<typeof useLanguage>["t"],
+	type: MediaType,
+	{ ref, continues, resumes }: ReturnType<typeof playStart>,
+) {
+	if (type === "movie" || !ref)
+		return resumes ? t("Resume watching") : t("Start watching");
+	if (!continues) return t("Start S{season} E{episode}", { ...ref });
+	return t(
+		resumes
+			? "Resume S{season} E{episode}"
+			: "Continue with S{season} E{episode}",
+		{ ...ref },
+	);
+}
+
+/** The page of a title, opened on an episode for shows. */
+export const titlePageHref = (
+	type: MediaType,
+	id: number,
+	episode?: EpisodeRef,
+) =>
+	episode
+		? `/tv/${id}?season=${episode.season}&episode=${episode.episode}`
+		: `/${type}/${id}`;
+
+/**
+ * Plays a movie or episode away from its page, as soon as it mounts: the
+ * stream it was playing, else one like it, else the automatic choice.
+ * Opens the title's page at its streams when none is found, so the viewer
+ * can choose. `onDone` is called once the player closes or hands over.
+ */
+export function StartPlayback({
+	type,
+	id,
+	saved,
+	episode,
+	onDone,
+}: {
+	type: MediaType;
+	id: number;
+	/** What the watch history knows, used until the title loads. */
+	saved?: WatchTitle;
+	episode?: EpisodeRef;
+	onDone: () => void;
+}) {
+	const router = useRouter();
+	const { language } = useLanguage();
+	// For the player's title.
+	const details = useSWR<TitleDetails>(
+		titleKey(type, id, language),
+		fetchCatalog,
+		catalogFetchOptions,
+	);
+	const { resume, player } = useTitlePlayback({
+		type,
+		id,
+		details: details.data,
+		saved,
+		onNoStream: (ref = episode) => {
+			const href = titlePageHref(type, id, ref);
+			router.push(`${href}${href.includes("?") ? "&" : "?"}streams`);
+			onDone();
+		},
+		onClose: onDone,
+	});
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Starts once.
+	useEffect(() => resume(episode), []);
+	return player;
 }
