@@ -22,6 +22,8 @@ import {
 
 export interface TorrentData {
 	provider?: string;
+	/** The tracker it was found on, when the provider names one. */
+	tracker?: string;
 	/** The tracker account it was found with, for trackers with a login. */
 	account?: string;
 	uris: Set<string>;
@@ -212,6 +214,7 @@ export function registerTorrent(
 	provider?: string,
 	uri?: string,
 	account?: string,
+	tracker?: string,
 ) {
 	const existing = torrentData.get(torrent);
 	if (existing) {
@@ -227,6 +230,7 @@ export function registerTorrent(
 		claimSeedRecord(torrent, owner, seedsFor);
 	torrentData.set(torrent, {
 		provider,
+		tracker,
 		account,
 		uris: new Set(uri ? [uri] : []),
 		streams: new Map(),
@@ -311,6 +315,11 @@ export function getTorrentData(torrent: Torrent) {
 
 export function getTorrentProvider(torrent: Torrent) {
 	return torrentData.get(torrent)?.provider;
+}
+
+/** The tracker a torrent was found on, if its provider named one. */
+export function getTorrentTracker(torrent: Torrent) {
+	return torrentData.get(torrent)?.tracker;
 }
 
 export function getStreamedFiles(torrent: Torrent) {

@@ -1,5 +1,8 @@
 import type { MediaType } from "./catalog";
 
+// Used when no personal API key is saved in Settings.
+export const DEFAULT_TMDB_API_KEY = "a4d9ad8d2d072c50dc998cc0d1a508fa";
+
 const SORTS = ["trending", "popular", "rating", "newest", "oldest"] as const;
 
 export type CatalogRequest = {

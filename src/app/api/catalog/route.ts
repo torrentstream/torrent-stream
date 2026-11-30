@@ -17,12 +17,10 @@ import {
 import {
 	buildTmdbUrl,
 	type CatalogRequest,
+	DEFAULT_TMDB_API_KEY,
 	parseCatalogRequest,
 } from "@/lib/media/tmdb";
 import { requestConfig } from "@/lib/profiles/request";
-
-// Used when no personal API key is saved in Settings.
-const DEFAULT_TMDB_API_KEY = "a4d9ad8d2d072c50dc998cc0d1a508fa";
 
 const errorResponse = (error: string, status: number) =>
 	NextResponse.json({ error }, { status });

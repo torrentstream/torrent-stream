@@ -217,6 +217,7 @@ async function getStreamsFromTorrent(
 				provider: torrent.provider,
 				account: trackerAccount(getRuntimeConfig().config, torrent.provider)
 					?.username,
+				tracker: torrent.tracker,
 			}),
 		),
 	);

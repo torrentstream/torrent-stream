@@ -7,7 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { getRuntimeConfig } from "@/lib/config/runtime";
 import { requestProfileId } from "@/lib/profiles/request";
 import { getWatchState, listProfiles } from "@/lib/profiles/storage";
-import { syncTraktHistoryBriefly } from "@/lib/trakt/api";
+import { syncTraktHistoryBriefly } from "@/lib/trakt/sync";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -39,7 +39,10 @@ export default async function RootLayout({
 	const profileId = await requestProfileId();
 	const { language, continueWatchingDays } = getRuntimeConfig(profileId).config;
 	// Trakt's news first, unless it is slow to answer.
-	if (profileId) await syncTraktHistoryBriefly(profileId, 1500);
+	// The browser asks again for what a slow one brings in.
+	const traktPending =
+		profileId !== undefined &&
+		!(await syncTraktHistoryBriefly(profileId, 1500));
 	const watch = profileId ? getWatchState(profileId) : undefined;
 	return (
 		<html lang={language} suppressHydrationWarning>
@@ -52,6 +55,7 @@ export default async function RootLayout({
 								initialProfileId={profileId}
 								initialWatch={watch}
 								continueWatchingDays={continueWatchingDays}
+								traktPending={traktPending}
 							>
 								<NavigationBar />
 								<main className="mx-auto w-full flex-1 container p-4 sm:p-6">

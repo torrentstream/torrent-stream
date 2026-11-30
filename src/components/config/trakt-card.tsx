@@ -45,6 +45,8 @@ function TraktLogin({ profileId }: { profileId: string }) {
 	const [code, setCode] = useState<DeviceCode>();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string>();
+	// Trakt's history comes in after the login shows.
+	const [importing, setImporting] = useState(false);
 
 	const connect = async () => {
 		setBusy(true);
@@ -86,8 +88,8 @@ function TraktLogin({ profileId }: { profileId: string }) {
 								: t("This profile is not logged in to Trakt.")}
 				</p>
 				<p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-					{data && !data.configured
-						? t("Trakt is not set up in this build.")
+					{connected && importing
+						? t("Importing the Trakt watch history…")
 						: connected
 							? t(
 									"What this profile plays is scrobbled to Trakt. Logging out keeps the watch history here.",
@@ -111,11 +113,7 @@ function TraktLogin({ profileId }: { profileId: string }) {
 						{t("Log out")}
 					</Button>
 				) : (
-					<Button
-						type="button"
-						disabled={busy || !data.configured}
-						onClick={() => void connect()}
-					>
+					<Button type="button" disabled={busy} onClick={() => void connect()}>
 						{t("Log in to Trakt")}
 					</Button>
 				))}
@@ -126,8 +124,9 @@ function TraktLogin({ profileId }: { profileId: string }) {
 					setCode(undefined);
 					if (!connectedNow) return;
 					void status.mutate();
-					// Trakt's history came in with the login.
-					void mutate(watchKey(profileId));
+					// Asked for once the import that follows the login is done.
+					setImporting(true);
+					void mutate(watchKey(profileId)).finally(() => setImporting(false));
 				}}
 			/>
 		</div>
