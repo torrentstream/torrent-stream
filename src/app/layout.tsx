@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { getTorrentCount } from "@/app/actions";
 import { LanguageProvider } from "@/components/language-provider";
 import { NavigationBar } from "@/components/navigation-bar";
 import { ProfileDialog } from "@/components/profiles/profile-dialog";
@@ -57,7 +58,7 @@ export default async function RootLayout({
 								continueWatchingDays={continueWatchingDays}
 								traktPending={traktPending}
 							>
-								<NavigationBar />
+								<NavigationBar initialTorrentCount={await getTorrentCount()} />
 								<main className="mx-auto w-full flex-1 container p-4 sm:p-6">
 									{children}
 								</main>
