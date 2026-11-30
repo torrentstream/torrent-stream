@@ -6,6 +6,7 @@ import {
 	cleanProfileName,
 	clearProgress,
 	continueEpisode,
+	continueSince,
 	continueWatching,
 	entryKey,
 	episodeAfter,
@@ -248,6 +249,30 @@ describe("applyProgress", () => {
 });
 
 describe("continueWatching", () => {
+	it("leaves out titles played before the window", () => {
+		const day = 24 * 60 * 60 * 1000;
+		const state = empty();
+		applyProgress(state, { ...movie, position: 600, duration: 6000 }, 0);
+		applyProgress(
+			state,
+			{
+				...show,
+				episode: { season: 1, episode: 1 },
+				position: 3000,
+				duration: 3000,
+			},
+			0,
+		);
+		const since = continueSince(7, 8 * day);
+		assert.equal(since, day);
+		assert.deepEqual(continueWatching(state, {}, since), []);
+		assert.deepEqual(caughtUpShows(state, since), []);
+		assert.equal(continueWatching(state, {}, continueSince(7, day)).length, 1);
+		// 0 days: no limit.
+		assert.equal(continueSince(0, 8 * day), undefined);
+		assert.equal(continueWatching(state).length, 1);
+	});
+
 	it("lists unfinished movies and episodes, newest first", () => {
 		const state = empty();
 		applyProgress(state, { ...movie, position: 600, duration: 6000 }, 10);

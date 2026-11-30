@@ -33,6 +33,7 @@ import {
 	disconnectTrakt as disconnectTraktFor,
 	scrobbleProgress,
 	startTraktLogin as startTraktLoginFor,
+	syncTraktHistoryBriefly,
 	traktStatus,
 } from "@/lib/trakt/api";
 
@@ -74,6 +75,7 @@ export async function removeProfile(id: unknown) {
 
 export async function getProfileWatchState(id: unknown): Promise<WatchState> {
 	if (!isProfileId(id) || !getProfile(id)) return { titles: {}, entries: {} };
+	await syncTraktHistoryBriefly(id, 1500);
 	return getWatchState(id);
 }
 

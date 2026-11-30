@@ -1,6 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import useSWR from "swr";
+import useSWR, { mutate } from "swr";
 import {
 	cancelTraktLogin,
 	checkTraktLogin,
@@ -9,6 +9,7 @@ import {
 	startTraktLogin,
 } from "@/app/profile-actions";
 import { useLanguage } from "@/components/language-provider";
+import { watchKey } from "@/components/profiles/profile-provider";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -123,7 +124,10 @@ function TraktLogin({ profileId }: { profileId: string }) {
 				code={code}
 				onDone={(connectedNow) => {
 					setCode(undefined);
-					if (connectedNow) void status.mutate();
+					if (!connectedNow) return;
+					void status.mutate();
+					// Trakt's history came in with the login.
+					void mutate(watchKey(profileId));
 				}}
 			/>
 		</div>

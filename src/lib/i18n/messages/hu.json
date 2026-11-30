@@ -242,5 +242,7 @@
 	"Could not log out of Trakt.": "Nem sikerült kijelentkezni a Traktról.",
 	"Open Trakt and enter this code to log this profile in.": "Nyisd meg a Traktot, és add meg ezt a kódot a profil bejelentkeztetéséhez.",
 	"Waiting for the code to be entered…": "Várakozás a kód megadására…",
-	"Trakt is not set up in this build.": "A Trakt nincs beállítva ebben a verzióban."
+	"Trakt is not set up in this build.": "A Trakt nincs beállítva ebben a verzióban.",
+	"Titles last played longer ago stay off Continue watching. 0 shows them all.": "A régebben lejátszott címek nem jelennek meg a Nézd tovább sorban. 0 esetén mind megjelenik.",
+	"days": "nap"
 }

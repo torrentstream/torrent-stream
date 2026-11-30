@@ -38,6 +38,10 @@ export interface TraktLogin {
 	expiresAt: number;
 	/** Trakt no longer takes it: the profile has to log in again. */
 	expired?: boolean;
+	/** Trakt's last activities as of the last sync, by what they are of. */
+	activities?: Record<string, string>;
+	/** When Trakt's history was last checked, in milliseconds. */
+	syncedAt?: number;
 }
 
 interface StoredProfile {
@@ -68,6 +72,14 @@ function parseTraktLogin(value: unknown): TraktLogin | undefined {
 			refreshToken: decryptText(login.refreshToken as string),
 			expiresAt: login.expiresAt,
 			expired: login.expired === true || undefined,
+			activities: Object.fromEntries(
+				Object.entries(
+					login.activities && typeof login.activities === "object"
+						? login.activities
+						: {},
+				).filter(([, at]) => typeof at === "string"),
+			),
+			syncedAt: typeof login.syncedAt === "number" ? login.syncedAt : undefined,
 		};
 	} catch {
 		return undefined;

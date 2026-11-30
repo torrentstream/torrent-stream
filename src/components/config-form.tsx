@@ -1,6 +1,7 @@
 "use client";
 
 import { RotateCcw, Save } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { mutate } from "swr";
 import { type SaveConfigurationResult, saveConfiguration } from "@/app/actions";
@@ -33,6 +34,7 @@ function cloneConfig(config: RuntimeConfig) {
 export function ConfigForm({ initialSnapshot }: { initialSnapshot: Snapshot }) {
 	const { t } = useLanguage();
 	const { profile } = useProfiles();
+	const router = useRouter();
 	// Loaded for the browser's profile, which another tab may have switched:
 	// the whole page is then loaded again for it.
 	const otherProfile = initialSnapshot.profileId !== profile?.id;
@@ -92,6 +94,9 @@ export function ConfigForm({ initialSnapshot }: { initialSnapshot: Snapshot }) {
 			);
 			setDraft(cloneConfig(result.config));
 			setConfirmation(undefined);
+			// Settings the page was rendered with, such as the days of
+			// "Continue watching", take effect.
+			router.refresh();
 			setMessage(
 				result.torrentsReloaded
 					? result.interruptedStreams
