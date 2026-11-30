@@ -15,6 +15,7 @@ import { getFormats, type TorrentFormat } from "@/lib/media/format";
 import { getInfoClient } from "./clients";
 import { fileDownloaded } from "./file-progress";
 import { getHistoricalSpeeds, getStreamedFiles, getStreams } from "./streams";
+import { getTransfer } from "./transfer";
 
 const torrentInfoCache = new LRU<string, Promise<TorrentInfo | undefined>>(500);
 // Lookups spend nearly all their time waiting for peers, so many can run at once.
@@ -119,13 +120,16 @@ export class TorrentInfo {
 		this.readableSize = getReadableSize(this.size);
 		this.progress = torrent.progress;
 		this.readableProgress = getReadableProgress(this.progress);
-		this.downloaded = torrent.downloaded;
+		// Counted as its tracker counts them (see `transfer.ts`); what the
+		// store holds is its progress.
+		const transfer = getTransfer(torrent);
+		this.downloaded = transfer.downloaded;
 		this.readableDownloaded = getReadableSize(this.downloaded);
-		this.uploaded = torrent.uploaded;
+		this.uploaded = transfer.uploaded;
 		this.readableUploaded = getReadableSize(this.uploaded);
-		this.downloadSpeed = torrent.downloadSpeed;
+		this.downloadSpeed = transfer.downloadSpeed;
 		this.readableDownloadSpeed = getReadableSpeed(this.downloadSpeed);
-		this.uploadSpeed = torrent.uploadSpeed;
+		this.uploadSpeed = transfer.uploadSpeed;
 		this.readableUploadSpeed = getReadableSpeed(this.uploadSpeed);
 		this.historicalSpeeds = getHistoricalSpeeds(torrent);
 		this.peers = torrent.numPeers;

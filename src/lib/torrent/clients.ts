@@ -1,4 +1,4 @@
-import WebTorrent, { type Torrent } from "webtorrent";
+import WebTorrent from "webtorrent";
 import { deploymentConfig, getRuntimeConfig } from "@/lib/config/runtime";
 import { logger } from "@/lib/logging/logger";
 
@@ -42,17 +42,6 @@ function createInfoClient() {
 	const client = new WebTorrent();
 	client.on("error", () => {});
 	return client;
-}
-
-/**
- * What a torrent tells its trackers besides the defaults, for the
- * `getAnnounceOpts` option of the torrents this server downloads. Trackers
- * count the bytes of a session, while WebTorrent reports the bytes its store
- * holds: everything on disk when seeding resumes, and less again once the
- * memory store drops a piece. WebTorrent calls it on the torrent.
- */
-export function sessionAnnounceOpts(this: Torrent) {
-	return { downloaded: this.received };
 }
 
 export function getTorrentClient() {

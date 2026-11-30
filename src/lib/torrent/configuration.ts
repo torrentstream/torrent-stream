@@ -1,12 +1,7 @@
 import { getRuntimeConfig } from "@/lib/config/runtime";
 import type { RuntimeConfig } from "@/lib/config/schema";
 import { applyTransferLimits, getTorrentClient } from "./clients";
-import {
-	claimSeedRecord,
-	flushSeedRecords,
-	trackUploads,
-	updateSeedRecord,
-} from "./persistence";
+import { claimSeedRecord, flushSeedRecords } from "./persistence";
 import { resumeSeedingTorrents } from "./seeding";
 import type { TorrentStreamChunkStore } from "./store";
 import {
@@ -17,6 +12,7 @@ import {
 	scheduleRemoval,
 	seedsFor,
 } from "./streams";
+import { keepTransferTotals } from "./transfer";
 
 async function suspendAllTorrents(
 	previousMode: RuntimeConfig["storage"]["mode"],
@@ -68,12 +64,11 @@ export async function applyRuntimeTorrentConfig(previous: RuntimeConfig) {
 			if (enabled && !data.seed) {
 				// Not while another account still seeds it: it stays theirs.
 				if (claimSeedRecord(torrent, data, seedsFor)) {
-					data.uploads ??= trackUploads(torrent, data);
+					keepTransferTotals(torrent, data);
 					data.seed = true;
 				}
 			} else if (!enabled && data.seed) {
-				// Its uploads stay counted: the record is kept.
-				updateSeedRecord(torrent, data.uploads);
+				// The record is kept, to seed again when it is enabled.
 				data.seed = false;
 				if (data.streams.size === 0) {
 					operations.push(

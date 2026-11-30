@@ -12,7 +12,6 @@ import {
 	Subtitles,
 	Trash2,
 	Upload,
-	User,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -253,15 +252,6 @@ function TorrentCard({
 						<Eye size={14} />
 						<FlipNumber>{torrent.streams}</FlipNumber>
 					</div>
-					{torrent.account && (
-						<div
-							className="flex min-w-0 items-center gap-2 text-muted-foreground"
-							title={t("Tracker account")}
-						>
-							<User size={14} className="shrink-0" />
-							<span className="truncate">{torrent.account}</span>
-						</div>
-					)}
 				</div>
 
 				<div

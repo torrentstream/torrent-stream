@@ -2,7 +2,7 @@ import MemoryChunkStore from "memory-chunk-store";
 import type { FileIterator, Torrent, TorrentFile } from "webtorrent";
 import { getRuntimeConfig } from "@/lib/config/runtime";
 import { logger } from "@/lib/logging/logger";
-import { getTorrentClient, sessionAnnounceOpts } from "./clients";
+import { getTorrentClient } from "./clients";
 import { seedRecords } from "./persistence";
 import { waitForReady, withTimeout } from "./ready";
 import type { TorrentRequest } from "./request";
@@ -13,6 +13,7 @@ import {
 	scheduleRemoval,
 	type TorrentStream,
 } from "./streams";
+import { announceOpts, trackTransfer } from "./transfer";
 
 // How long a torrent may take to get its metadata: both the longest a request
 // may wait for it (the web player's prepare request) and how long it keeps
@@ -53,8 +54,9 @@ function startAdd({ uri, provider, account }: TorrentRequest) {
 			: { path: storage.path }),
 		destroyStoreOnDestroy: true,
 		deselect: true,
-		getAnnounceOpts: sessionAnnounceOpts,
+		getAnnounceOpts: announceOpts,
 	});
+	trackTransfer(added);
 
 	const wait = waitForReady(added, (infoHash) =>
 		client.torrents.find((torrent) => torrent.infoHash === infoHash),

@@ -8,16 +8,17 @@ import {
 	claimSeedRecord,
 	dropSeedRecord,
 	flushSeedRecords,
-	getUploadedTotal,
 	recordStreamedFile,
 	seedRecords,
-	trackUploads,
-	type UploadCounter,
-	updateSeedRecord,
 } from "./persistence";
 import { type RemovalOptions, shouldDestroyStore } from "./removal";
 import type { SeedOwner } from "./seed-owner";
 import { TorrentStreamChunkStore } from "./store";
+import {
+	getTransfer,
+	keepTransferTotals,
+	prepareFinalAnnounce,
+} from "./transfer";
 
 export interface TorrentData {
 	provider?: string;
@@ -29,8 +30,6 @@ export interface TorrentData {
 	removalTimeout?: NodeJS.Timeout;
 	/** Whether it is seeded for its tracker account. */
 	seed: boolean;
-	/** Its upload count, for as long as it has a seed record. */
-	uploads?: UploadCounter;
 	streamedFiles: Set<string>;
 	/** When a seed requirement check first found the torrent not required. */
 	unrequiredSince?: number;
@@ -39,6 +38,7 @@ export interface TorrentData {
 declare global {
 	var torrentDataMap: Map<Torrent, TorrentData> | undefined;
 	var torrentStatsInterval: NodeJS.Timeout | undefined;
+	var torrentShutdownHandlersRegistered: boolean | undefined;
 }
 
 if (!global.torrentDataMap) global.torrentDataMap = new Map();
@@ -51,12 +51,12 @@ if (!global.torrentStatsInterval) {
 			const data = torrentData.get(torrent);
 			if (!data) return;
 			const now = new Date();
+			const transfer = getTransfer(torrent);
 			data.speeds.put(now.getTime(), {
 				date: now,
-				download: torrent.downloadSpeed,
-				upload: torrent.uploadSpeed,
+				download: transfer.downloadSpeed,
+				upload: transfer.uploadSpeed,
 			});
-			updateSeedRecord(torrent, data.uploads);
 		});
 		flushSeedRecords();
 	}, 1000);
@@ -120,8 +120,6 @@ export async function destroyTorrentInternal(
 	torrent: Torrent,
 	options: RemovalOptions = {},
 ) {
-	const data = torrentData.get(torrent);
-	updateSeedRecord(torrent, data?.uploads);
 	flushSeedRecords(true);
 	const destroyStore = shouldDestroyStore(
 		getRuntimeConfig().config.storage,
@@ -133,6 +131,7 @@ export async function destroyTorrentInternal(
 			resolve();
 			return;
 		}
+		prepareFinalAnnounce(torrent);
 		torrent.destroy({ destroyStore }, (error) => {
 			if (error) logger.error(error);
 			unregisterTorrent(torrent, options.preserveSeedState ?? false);
@@ -170,16 +169,35 @@ export function scheduleRemoval(torrent: Torrent) {
 	}, getRuntimeConfig().config.torrent.removeTimeout);
 }
 
+if (!global.torrentShutdownHandlersRegistered) {
+	global.torrentShutdownHandlersRegistered = true;
+	// Each torrent tells its trackers its final counts, as when it is removed,
+	// for a few seconds at most. Its files stay.
+	const shutdown = () => {
+		const exit = () => {
+			flushSeedRecords(true);
+			process.exit(0);
+		};
+		setTimeout(exit, 3000);
+		// Not `getTorrentClient()`: it would start a client just to stop it.
+		const torrents = global.torrentClientInstance?.torrents ?? [];
+		const stopped = torrents.map(
+			(torrent) =>
+				new Promise<void>((resolve) => {
+					prepareFinalAnnounce(torrent);
+					torrent.destroy({ destroyStore: false }, () => resolve());
+				}),
+		);
+		void Promise.all(stopped).then(exit);
+	};
+	process.once("SIGTERM", shutdown);
+	process.once("SIGINT", shutdown);
+}
+
 export function getSeedStats(torrent: Torrent) {
 	const data = torrentData.get(torrent);
 	if (!data?.seed) return undefined;
 	return { seeding: data.streams.size === 0 };
-}
-
-/** What a torrent uploaded: over every time it was added, if that is kept. */
-export function getUploaded(torrent: Torrent) {
-	const uploads = torrentData.get(torrent)?.uploads;
-	return uploads ? getUploadedTotal(torrent, uploads) : torrent.uploaded;
 }
 
 export function getTorrentByUri(uri: string) {
@@ -214,9 +232,9 @@ export function registerTorrent(
 		streams: new Map(),
 		speeds: new LRU(300),
 		seed,
-		uploads: trackUploads(torrent, owner),
 		streamedFiles: new Set(seedRecords[torrent.infoHash]?.files ?? []),
 	});
+	keepTransferTotals(torrent, owner);
 	logger.info(`Torrent added: ${torrent.name} (${torrent.infoHash})`);
 	// Not every request ends up opening a stream (HEAD, 404, 416, aborts).
 	scheduleRemoval(torrent);
@@ -293,10 +311,6 @@ export function getTorrentData(torrent: Torrent) {
 
 export function getTorrentProvider(torrent: Torrent) {
 	return torrentData.get(torrent)?.provider;
-}
-
-export function getTorrentAccount(torrent: Torrent) {
-	return torrentData.get(torrent)?.account;
 }
 
 export function getStreamedFiles(torrent: Torrent) {
