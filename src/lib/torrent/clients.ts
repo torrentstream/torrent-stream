@@ -1,5 +1,6 @@
 import WebTorrent from "webtorrent";
-import { deploymentConfig, getRuntimeConfig } from "@/lib/config/runtime";
+import { deploymentConfig } from "@/lib/config/deployment";
+import { getRuntimeConfig } from "@/lib/config/runtime";
 import { logger } from "@/lib/logging/logger";
 
 declare global {

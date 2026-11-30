@@ -8,13 +8,15 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { loadEnvConfig } from "@next/env";
-import { parseEnum } from "../enum";
 import type { Language } from "../i18n";
-import { LogLevel } from "../logging/level";
+import {
+	getProfileSettings,
+	listProfiles,
+	saveProfileSettings,
+} from "../profiles/storage";
+import { deploymentConfig } from "./deployment";
 import {
 	createDefaultRuntimeConfig,
-	type ProfileSettings,
 	parseRuntimeConfig,
 	profileSettings,
 	type RuntimeConfig,
@@ -22,17 +24,8 @@ import {
 	serverSettings,
 } from "./schema";
 
-loadEnvConfig(process.cwd(), process.env.NODE_ENV !== "production");
-
-export const deploymentConfig = {
-	port: Number(process.env.PORT) || 3000,
-	// 0 lets the system pick a free port on every start.
-	torrentPort: Number(process.env.TORRENT_PORT) || 0,
-	dev: process.env.NODE_ENV !== "production",
-	logLevel: parseEnum(LogLevel, process.env.LOG_LEVEL, LogLevel.Info),
-	encryptionKey: process.env.ENCRYPTION_KEY || "torrent_stream_default_key",
-	configPath: process.env.CONFIG_PATH || "/config",
-};
+const defaultProfileSettings = () =>
+	profileSettings(createDefaultRuntimeConfig());
 
 export interface RuntimeConfigSnapshot {
 	config: RuntimeConfig;
@@ -40,11 +33,9 @@ export interface RuntimeConfigSnapshot {
 	warning?: string;
 }
 
-// config.json holds the server's settings, and each profile's under
-// `profiles`; a profile without any uses the defaults.
-interface StoredConfig extends ServerSettings {
-	profiles: Record<string, ProfileSettings>;
-}
+// config.json holds the server's settings; each profile's are in its own
+// file (see `profiles/storage.ts`), the defaults if it has none.
+type StoredConfig = ServerSettings;
 
 interface StoredSnapshot {
 	stored: StoredConfig;
@@ -78,20 +69,7 @@ function ensureStorageDirectory(config: ServerSettings) {
 }
 
 function parseStored(value: unknown): StoredConfig {
-	const root = (value ?? {}) as Record<string, unknown>;
-	const profiles =
-		root.profiles && typeof root.profiles === "object"
-			? Object.entries(root.profiles as Record<string, unknown>)
-			: [];
-	return {
-		...serverSettings(parseRuntimeConfig(root)),
-		profiles: Object.fromEntries(
-			profiles.map(([id, settings]) => [
-				id,
-				profileSettings(parseRuntimeConfig(settings)),
-			]),
-		),
-	};
+	return serverSettings(parseRuntimeConfig(value ?? {}));
 }
 
 function snapshot(stored: StoredConfig, warning?: string): StoredSnapshot {
@@ -152,20 +130,20 @@ export function getRuntimeConfig(
 	profileId = currentProfileId(),
 ): RuntimeConfigSnapshot {
 	const { stored, warning } = store();
-	const { profiles: _profiles, ...server } = stored;
 	const profile =
-		(profileId && stored.profiles[profileId]) ||
-		profileSettings(createDefaultRuntimeConfig());
-	const config = { ...profile, ...server };
+		(profileId && getProfileSettings(profileId)) || defaultProfileSettings();
+	const config = { ...profile, ...stored };
 	return { config, revision: revision(config), warning };
 }
 
 /** Every profile with settings of its own, and those settings in effect. */
 export function listProfileConfigs() {
-	return Object.keys(store().stored.profiles).map((profileId) => ({
-		profileId,
-		config: getRuntimeConfig(profileId).config,
-	}));
+	return listProfiles()
+		.filter((profile) => getProfileSettings(profile.id))
+		.map((profile) => ({
+			profileId: profile.id,
+			config: getRuntimeConfig(profile.id).config,
+		}));
 }
 
 function save(stored: StoredConfig) {
@@ -178,7 +156,6 @@ function save(stored: StoredConfig) {
  * current profile's.
  */
 export function saveRuntimeConfig(value: unknown, expectedRevision: string) {
-	const current = store();
 	if (getRuntimeConfig().revision !== expectedRevision) {
 		throw new Error(
 			"Configuration changed in another tab. Reload before saving again.",
@@ -188,36 +165,25 @@ export function saveRuntimeConfig(value: unknown, expectedRevision: string) {
 	const server = serverSettings(config);
 	ensureStorageDirectory(server);
 	const profileId = currentProfileId();
-	// The language stays as the profile picker set it.
-	const language =
-		(profileId && current.stored.profiles[profileId]?.language) || "en";
-	save({
-		...server,
-		profiles: profileId
-			? {
-					...current.stored.profiles,
-					[profileId]: { ...profileSettings(config), language },
-				}
-			: current.stored.profiles,
-	});
+	// The profile's file first, then config.json; if that fails, the profile
+	// gets its settings back, so a save is all or nothing.
+	const previous = profileId ? getProfileSettings(profileId) : undefined;
+	if (profileId) {
+		// The language stays as the profile picker set it.
+		const language = previous?.language ?? "en";
+		saveProfileSettings(profileId, { ...profileSettings(config), language });
+	}
+	try {
+		save(server);
+	} catch (error) {
+		if (profileId) saveProfileSettings(profileId, previous);
+		throw error;
+	}
 	return getRuntimeConfig();
 }
 
 /** Sets a profile's interface language, its other settings as they are. */
 export function saveProfileLanguage(profileId: string, language: Language) {
-	const { stored } = store();
-	const settings =
-		stored.profiles[profileId] ?? profileSettings(createDefaultRuntimeConfig());
-	save({
-		...stored,
-		profiles: { ...stored.profiles, [profileId]: { ...settings, language } },
-	});
-}
-
-/** Forgets the settings of a deleted profile. */
-export function removeProfileSettings(profileId: string) {
-	const { stored } = store();
-	if (!stored.profiles[profileId]) return;
-	const { [profileId]: _removed, ...profiles } = stored.profiles;
-	save({ ...stored, profiles });
+	const settings = getProfileSettings(profileId) ?? defaultProfileSettings();
+	saveProfileSettings(profileId, { ...settings, language });
 }

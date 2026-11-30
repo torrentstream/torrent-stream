@@ -101,9 +101,11 @@ The application itself only reads these environment variables:
 | TORRENT_PORT   | Port other peers connect to, over TCP and UDP.                                       | `6881` in the Docker image, random otherwise |
 | DOMAIN_NAME    | DuckDNS domain used by the bundled Caddy server.                                     | -                                            |
 | DUCKDNS_TOKEN  | DuckDNS token used for DNS-01 TLS.                                                   | -                                            |
+| ACME_EMAIL     | Email for the certificate accounts; adds ZeroSSL as a fallback to Let's Encrypt.     | -                                            |
 | ENCRYPTION_KEY | Long random key used to encrypt stream URLs.                                         | Development fallback                         |
 | CONFIG_PATH    | Directory containing `config.json`, resumable torrent records, and torrent metainfo. | `/config`                                    |
 
 Use `/config` and the configured torrent storage path (default `/data`) with
-persistent volumes when durable configuration or file storage is desired.
+persistent volumes when durable configuration or file storage is desired, and
+`/caddy` when using the bundled Caddy server.
 Running multiple application instances against the same paths is unsupported.

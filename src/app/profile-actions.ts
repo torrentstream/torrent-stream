@@ -1,10 +1,6 @@
 "use server";
 
-import {
-	getRuntimeConfig,
-	removeProfileSettings,
-	saveProfileLanguage,
-} from "@/lib/config/runtime";
+import { getRuntimeConfig, saveProfileLanguage } from "@/lib/config/runtime";
 import { parseLanguage } from "@/lib/i18n";
 import {
 	changeWatchState,
@@ -62,7 +58,6 @@ export async function editProfile(id: unknown, name: unknown, color?: unknown) {
 
 export async function removeProfile(id: unknown) {
 	const profileId = requireProfile(id);
-	removeProfileSettings(profileId);
 	const removed = deleteProfile(profileId);
 	// Its tracker logins may no longer be seeded for.
 	await applyRuntimeTorrentConfig(getRuntimeConfig().config);

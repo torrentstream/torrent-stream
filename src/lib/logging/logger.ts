@@ -1,5 +1,5 @@
 import pino from "pino";
-import { deploymentConfig } from "../config/runtime";
+import { deploymentConfig } from "../config/deployment";
 
 const { logLevel, dev } = deploymentConfig;
 
