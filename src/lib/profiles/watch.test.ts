@@ -101,6 +101,7 @@ describe("applyProgress", () => {
 			position: 600,
 			duration: 6000,
 			watched: false,
+			watchedAt: undefined,
 			updatedAt: 10,
 			stream: undefined,
 		});
@@ -119,6 +120,28 @@ describe("applyProgress", () => {
 		applyProgress(state, { ...movie, position: 5600, duration: 6000 }, 10);
 		assert.equal(state.entries["movie:603"].watched, true);
 		assert.equal(state.entries["movie:603"].position, 0);
+	});
+
+	it("dates when it was last watched", () => {
+		const state = empty();
+		applyProgress(state, { ...movie, position: 600, duration: 6000 }, 10);
+		assert.equal(state.entries["movie:603"].watchedAt, undefined);
+		applyProgress(state, { ...movie, position: 5600, duration: 6000 }, 20);
+		assert.equal(state.entries["movie:603"].watchedAt, 20);
+		// Played again, it keeps the date until it is finished again.
+		applyProgress(state, { ...movie, position: 600, duration: 6000 }, 30);
+		assert.equal(state.entries["movie:603"].watchedAt, 20);
+		applyProgress(state, { ...movie, position: 6000, duration: 6000 }, 40);
+		assert.equal(state.entries["movie:603"].watchedAt, 40);
+	});
+
+	it("keeps the date of a watched video marked again by hand", () => {
+		const state = empty();
+		const mark = { ...movie, position: 0, duration: 0, watched: true };
+		applyProgress(state, { ...mark, byHand: true }, 10);
+		assert.equal(state.entries["movie:603"].watchedAt, 10);
+		applyProgress(state, { ...mark, byHand: true }, 20);
+		assert.equal(state.entries["movie:603"].watchedAt, 10);
 	});
 
 	it("marks an episode watched 2 minutes before its end at the latest", () => {
@@ -497,6 +520,18 @@ describe("show history", () => {
 		assert.deepEqual(continueWatching(state), []);
 	});
 
+	it("dates the episodes it marks, keeping those watched before", () => {
+		const state = empty();
+		applyProgress(
+			state,
+			{ ...show, episode: ep(1, 1), position: 3000, duration: 3000 },
+			1,
+		);
+		markShowWatched(state, { id: 1396, seasonEpisodes: { "1": 2 } }, 5);
+		assert.equal(state.entries["tv:1396:1:1"].watchedAt, 1);
+		assert.equal(state.entries["tv:1396:1:2"].watchedAt, 5);
+	});
+
 	it("keeps a show further on when its counts lag behind", () => {
 		const state = empty();
 		applyProgress(
@@ -576,6 +611,7 @@ describe("parseProgressInput", () => {
 			byHand: false,
 			watched: false,
 			stream: undefined,
+			playing: false,
 		});
 	});
 

@@ -14,6 +14,7 @@ import type { Snapshot } from "./config/shared";
 import { StorageCard } from "./config/storage-card";
 import { SubtitlesCard } from "./config/subtitles-card";
 import { TorrentCard } from "./config/torrent-card";
+import { TraktCard } from "./config/trakt-card";
 import { Button } from "./ui/button";
 import {
 	Dialog,
@@ -140,6 +141,7 @@ export function ConfigForm({ initialSnapshot }: { initialSnapshot: Snapshot }) {
 			/>
 			<SubtitlesCard config={draft} update={update} />
 			<MetadataCard config={draft} update={update} />
+			<TraktCard profileId={saved.profileId} />
 
 			<div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 py-3 backdrop-blur">
 				<div className="container mx-auto flex items-center justify-between gap-3 px-4 sm:px-6">

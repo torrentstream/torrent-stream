@@ -38,8 +38,16 @@ type PlayerProps = {
 	resumeAt?: number;
 	/** Resume from `resumeAt` without asking, as "Continue watching" does. */
 	autoResume?: boolean;
-	/** Called every few seconds while playing, on pause, at the end and on close. */
-	onProgress?: (position: number, duration: number, ended: boolean) => void;
+	/**
+	 * Called every few seconds while playing, on pause, at the end and on
+	 * close; `playing` while it goes on playing.
+	 */
+	onProgress?: (
+		position: number,
+		duration: number,
+		ended: boolean,
+		playing: boolean,
+	) => void;
 	episodes?: Episodes;
 	/** Offered when the stream cannot be loaded: the list to pick another. */
 	onChooseStream?: () => void;
@@ -334,28 +342,30 @@ function useProgressReports(
 		let position = 0;
 		let duration = 0;
 		let ended = false;
-		let reported: number | undefined;
-		const report = () => {
+		let reported: string | undefined;
+		const report = (playing: boolean) => {
 			if (!(duration > 0)) return;
 			const at = ended ? duration : position;
 			// A player left open has nothing new to say when it pauses again or
 			// closes, and must not undo what was watched elsewhere since.
-			if (at === reported) return;
-			reported = at;
+			const said = `${at}:${playing}`;
+			if (said === reported) return;
+			reported = said;
 			lastReport = Date.now();
-			callback.current?.(at, duration, ended);
+			callback.current?.(at, duration, ended, playing);
 		};
 		const onTimeUpdate = () => {
 			position = player.currentTime;
 			duration = player.duration;
-			if (Date.now() - lastReport >= progressInterval * 1000) report();
+			if (Date.now() - lastReport >= progressInterval * 1000)
+				report(!player.paused);
 		};
 		const onPause = () => {
-			if (!player.ended) report();
+			if (!player.ended) report(false);
 		};
 		const onEnded = () => {
 			ended = true;
-			report();
+			report(false);
 		};
 		// Played again from the end: its position counts once more.
 		const onRestart = () => {
@@ -373,7 +383,7 @@ function useProgressReports(
 			player.removeEventListener("play", onRestart);
 			player.removeEventListener("seeking", onRestart);
 			// Closing the player or switching episodes keeps the last position.
-			if (!ended && position > 0) report();
+			if (!ended && position > 0) report(false);
 		};
 	}, [playerRef, active]);
 }

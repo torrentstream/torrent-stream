@@ -226,5 +226,21 @@
 	"Watched": "Megnézve",
 	"{percent}% watched": "{percent}% megnézve",
 	"Color {number}": "{number}. szín",
-	"Close": "Bezárás"
+	"Close": "Bezárás",
+	"Trakt": "Trakt",
+	"Checking Trakt…": "Trakt ellenőrzése…",
+	"Logged in as {name}": "Bejelentkezve: {name}",
+	"The Trakt login of this profile expired.": "Ennek a profilnak lejárt a Trakt-bejelentkezése.",
+	"This profile is not logged in to Trakt.": "Ez a profil nincs bejelentkezve a Traktra.",
+	"What this profile plays is scrobbled to Trakt. Logging out keeps the watch history here.": "Amit ez a profil lejátszik, az a Traktra is felkerül. Kijelentkezés után az itteni megtekintési előzmények megmaradnak.",
+	"Log in to scrobble what this profile plays to Trakt.": "Jelentkezz be, hogy amit ez a profil lejátszik, felkerüljön a Traktra.",
+	"Log out": "Kijelentkezés",
+	"Log in to Trakt": "Bejelentkezés a Traktra",
+	"The login was declined on Trakt.": "A bejelentkezést elutasították a Trakton.",
+	"The code expired. Close this and try again.": "A kód lejárt. Zárd be, és próbáld újra.",
+	"Trakt is not available. Try again later.": "A Trakt nem érhető el. Próbáld újra később.",
+	"Could not log out of Trakt.": "Nem sikerült kijelentkezni a Traktról.",
+	"Open Trakt and enter this code to log this profile in.": "Nyisd meg a Traktot, és add meg ezt a kódot a profil bejelentkeztetéséhez.",
+	"Waiting for the code to be entered…": "Várakozás a kód megadására…",
+	"Trakt is not set up in this build.": "A Trakt nincs beállítva ebben a verzióban."
 }
