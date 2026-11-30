@@ -16,6 +16,22 @@ import {
 import { Chip, Section } from "./fields";
 import { moveItem } from "./shared";
 
+/** Each written out, so that searching the code finds its messages. */
+function sortCriterionLabel(
+	t: ReturnType<typeof useLanguage>["t"],
+	criterion: SearchSortCriterion,
+) {
+	switch (criterion) {
+		case "quality":
+			return t("Quality");
+		case "seeds":
+			return t("Seeds");
+		case "language":
+			return t("Language");
+		case "provider":
+			return t("Provider");
+	}
+}
 export function SearchCard({
 	config,
 	update,
@@ -200,7 +216,7 @@ export function SearchCard({
 								draggedSortCriterion.current = undefined;
 							}}
 						>
-							{t(criterion[0].toUpperCase() + criterion.slice(1))}
+							{sortCriterionLabel(t, criterion)}
 						</Badge>
 					))}
 				</div>
