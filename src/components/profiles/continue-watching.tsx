@@ -29,7 +29,6 @@ import {
 	continueWatching,
 	regularSeasonEpisodes,
 	resumePosition,
-	type WatchType,
 } from "@/lib/profiles/watch";
 import { useProfiles } from "./profile-provider";
 import { longPressClass } from "./watch-actions";
@@ -67,12 +66,10 @@ export function useContinueItems() {
 	return continueWatching(watch, fresh.data, since);
 }
 
-export function ContinueWatching({ type }: { type?: WatchType }) {
+export function ContinueWatching() {
 	const { t } = useLanguage();
 	const [active, setActive] = useState<ContinueItem>();
-	const items = useContinueItems().filter(
-		(item) => !type || item.title.type === type,
-	);
+	const items = useContinueItems();
 	if (!items.length && !active) return null;
 	return (
 		<section aria-labelledby="continue-watching" className="space-y-3">
