@@ -134,6 +134,7 @@ describe("mergeTraktHistory", () => {
 			duration: 6000,
 			watched: false,
 			updatedAt: now,
+			stream: { name: "1080p", url: "/api/file/abc?s=1&f=0" },
 		};
 		mergeTraktHistory(state, {
 			watched: [{ type: "movie", id: 603, watchedAt: now - day }],
@@ -231,6 +232,116 @@ describe("mergeTraktHistory", () => {
 		});
 		assert.deepEqual(state.titles["tv:1396"].last, { season: 1, episode: 2 });
 		assert.equal(state.titles["tv:1396"].updatedAt, now);
+	});
+
+	it("takes Trakt's date for what was not played here, also an earlier one", () => {
+		const state = empty();
+		const imported = {
+			position: 0,
+			duration: 0,
+			watched: true,
+			watchedAt: now,
+			updatedAt: now,
+		};
+		state.entries["movie:603"] = imported;
+		state.entries["movie:604"] = {
+			...imported,
+			stream: { name: "1080p", url: "/api/file/abc?s=1&f=0" },
+		};
+		mergeTraktHistory(state, {
+			watched: [
+				{ type: "movie", id: 603, watchedAt: now - day },
+				{ type: "movie", id: 604, watchedAt: now - day },
+			],
+			paused: [],
+		});
+		assert.equal(state.entries["movie:603"].watchedAt, now - day);
+		assert.equal(state.entries["movie:603"].updatedAt, now - day);
+		// Played here: the later date stays.
+		assert.equal(state.entries["movie:604"].watchedAt, now);
+	});
+
+	it("follows a show re-dated on Trakt to its episode watched last", () => {
+		const state = empty();
+		const minute = 60 * 1000;
+		const imported = (at: number) => ({
+			position: 0,
+			duration: 0,
+			watched: true,
+			watchedAt: at,
+			updatedAt: at,
+		});
+		// Imported out of order: the season stops at its first episode.
+		state.entries["tv:1396:1:1"] = imported(now + 2 * minute);
+		state.entries["tv:1396:1:2"] = imported(now + minute);
+		state.entries["tv:1396:1:3"] = imported(now);
+		state.titles["tv:1396"] = {
+			type: "tv",
+			id: 1396,
+			last: { season: 1, episode: 1 },
+			updatedAt: now + 2 * minute,
+		};
+		const episode = (number: number, watchedAt: number) => ({
+			type: "tv" as const,
+			id: 1396,
+			episode: { season: 1, episode: number },
+			watchedAt,
+		});
+		mergeTraktHistory(state, {
+			watched: [
+				episode(1, now),
+				episode(2, now + minute),
+				episode(3, now + 2 * minute),
+			],
+			paused: [],
+		});
+		assert.deepEqual(state.titles["tv:1396"].last, { season: 1, episode: 3 });
+		assert.equal(state.titles["tv:1396"].updatedAt, now + 2 * minute);
+	});
+
+	it("keeps a show at the episode played here last", () => {
+		const state = empty();
+		state.entries["tv:1396:1:1"] = {
+			position: 600,
+			duration: 3000,
+			watched: false,
+			updatedAt: now + day,
+			stream: { name: "1080p", url: "/api/file/abc?s=1&f=0" },
+		};
+		state.titles["tv:1396"] = {
+			type: "tv",
+			id: 1396,
+			last: { season: 1, episode: 1 },
+			updatedAt: now + day,
+		};
+		mergeTraktHistory(state, {
+			watched: [
+				{
+					type: "tv",
+					id: 1396,
+					episode: { season: 1, episode: 2 },
+					watchedAt: now,
+				},
+			],
+			paused: [],
+		});
+		assert.deepEqual(state.titles["tv:1396"].last, { season: 1, episode: 1 });
+	});
+
+	it("moves a show to an episode marked minutes after the one before", () => {
+		const state = empty();
+		const episode = (number: number, watchedAt: number) => ({
+			type: "tv" as const,
+			id: 1396,
+			episode: { season: 1, episode: number },
+			watchedAt,
+		});
+		const minute = 60 * 1000;
+		mergeTraktHistory(state, {
+			watched: [episode(1, now), episode(2, now + 2 * minute)],
+			paused: [],
+		});
+		assert.deepEqual(state.titles["tv:1396"].last, { season: 1, episode: 2 });
 	});
 
 	it("brings back a title hidden here when played on Trakt later", () => {

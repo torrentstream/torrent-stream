@@ -9,6 +9,7 @@ import {
 	entryKey,
 	minimumResumePosition,
 	positiveInteger,
+	sameEpisode,
 	titleKey,
 	type WatchState,
 	type WatchType,
@@ -143,26 +144,22 @@ const sameActivity = 5 * 60 * 1000;
 const newer = (at: number, than: number | undefined) =>
 	than === undefined || at > than + sameActivity;
 
-/** Moves the title to what was watched or paused on Trakt at `at`. */
-function touchTitle(
-	state: WatchState,
-	type: WatchType,
-	id: number,
-	episode: EpisodeRef | undefined,
-	at: number,
-) {
-	const key = titleKey(type, id);
+/**
+ * Whether the app played a movie or episode itself: only then does it keep a
+ * stream. What it did not is a copy of Trakt's, which Trakt's dates replace,
+ * also earlier ones: plays re-dated on Trakt come through.
+ */
+const playedHere = (entry: WatchState["entries"][string] | undefined) =>
+	Boolean(entry?.stream);
+
+/** Moves a movie's title to what was watched or paused on Trakt at `at`. */
+function touchMovie(state: WatchState, id: number, at: number) {
+	const key = titleKey("movie", id);
 	const title = state.titles[key];
 	if (title && !newer(at, title.updatedAt)) return;
 	state.titles[key] = {
-		type,
+		type: "movie",
 		id,
-		// A special leaves a show at the regular episode it was at.
-		last:
-			episode && (episode.season > 0 || !title?.last?.season)
-				? episode
-				: title?.last,
-		seasonEpisodes: title?.seasonEpisodes,
 		updatedAt: at,
 		// Played again, if on Trakt: back to "Continue watching".
 		hidden: undefined,
@@ -170,25 +167,69 @@ function touchTitle(
 }
 
 /**
- * Merges Trakt's history into `state`, in place: the newer side wins for
- * each movie and episode, and nothing is removed.
+ * Sets a show at its regular episode watched or paused last, as the dates
+ * of its episodes have it. Played since, if on Trakt: back to "Continue
+ * watching".
+ */
+function settleShow(state: WatchState, id: number) {
+	const prefix = `tv:${id}:`;
+	const newest = Object.entries(state.entries)
+		.flatMap(([key, entry]) => {
+			if (!key.startsWith(prefix)) return [];
+			const [season, episode] = key.slice(prefix.length).split(":").map(Number);
+			return season > 0
+				? [{ ref: { season, episode }, at: entry.updatedAt }]
+				: [];
+		})
+		.sort(
+			(a, b) =>
+				b.at - a.at ||
+				b.ref.season - a.ref.season ||
+				b.ref.episode - a.ref.episode,
+		)[0];
+	if (!newest) return;
+	const key = titleKey("tv", id);
+	const title = state.titles[key];
+	if (
+		title &&
+		sameEpisode(title.last, newest.ref) &&
+		title.updatedAt === newest.at
+	)
+		return;
+	state.titles[key] = {
+		type: "tv",
+		id,
+		last: newest.ref,
+		seasonEpisodes: title?.seasonEpisodes,
+		updatedAt: newest.at,
+		hidden: title && newest.at <= title.updatedAt ? title.hidden : undefined,
+	};
+}
+
+/**
+ * Merges Trakt's history into `state`, in place, and nothing is removed.
+ * What the app played itself keeps the newer date of the two; the rest takes
+ * Trakt's. Shows are then set at their episode watched last.
  */
 export function mergeTraktHistory(state: WatchState, history: TraktHistory) {
-	// Oldest first, so a show ends at the episode watched last.
-	const watched = history.watched.toSorted((a, b) => a.watchedAt - b.watchedAt);
-	for (const item of watched) {
+	const shows = new Set<number>();
+	for (const item of history.watched) {
 		const key = entryKey(item.type, item.id, item.episode);
 		const entry = state.entries[key];
 		const later = newer(item.watchedAt, entry?.updatedAt);
+		const ours = playedHere(entry);
 		const next = {
 			// Finished on Trakt after it was last played here.
 			position: later ? 0 : (entry?.position ?? 0),
 			duration: entry?.duration ?? 0,
 			watched: true,
-			watchedAt: Math.max(item.watchedAt, entry?.watchedAt ?? 0),
-			updatedAt: later
-				? item.watchedAt
-				: Math.max(entry?.updatedAt ?? 0, item.watchedAt),
+			watchedAt: ours
+				? Math.max(item.watchedAt, entry?.watchedAt ?? 0)
+				: item.watchedAt,
+			updatedAt:
+				later || !ours
+					? item.watchedAt
+					: Math.max(entry?.updatedAt ?? 0, item.watchedAt),
 			stream: entry?.stream,
 		};
 		// Replaced only when it changes: profile storage writes what is new,
@@ -201,10 +242,10 @@ export function mergeTraktHistory(state: WatchState, history: TraktHistory) {
 			entry.updatedAt !== next.updatedAt
 		)
 			state.entries[key] = next;
-		touchTitle(state, item.type, item.id, item.episode, item.watchedAt);
+		if (item.type === "tv") shows.add(item.id);
+		else touchMovie(state, item.id, next.updatedAt);
 	}
-	const paused = history.paused.toSorted((a, b) => a.pausedAt - b.pausedAt);
-	for (const item of paused) {
+	for (const item of history.paused) {
 		const key = entryKey(item.type, item.id, item.episode);
 		const entry = state.entries[key];
 		if (!newer(item.pausedAt, entry?.updatedAt)) continue;
@@ -220,8 +261,10 @@ export function mergeTraktHistory(state: WatchState, history: TraktHistory) {
 			updatedAt: item.pausedAt,
 			stream: entry?.stream,
 		};
-		touchTitle(state, item.type, item.id, item.episode, item.pausedAt);
+		if (item.type === "tv") shows.add(item.id);
+		else touchMovie(state, item.id, item.pausedAt);
 	}
+	for (const id of shows) settleShow(state, id);
 }
 
 /** A movie or episode of one of Trakt's lists. */
