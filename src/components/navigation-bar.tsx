@@ -17,7 +17,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
 const links = [
 	{ href: "/", label: "Browse", icon: Compass },
 	{ href: "/torrents", label: "Torrents", icon: Activity },
-	{ href: "/config", label: "Configuration", icon: Settings },
+	{ href: "/config", label: "Settings", icon: Settings },
 ];
 const iconClass =
 	"inline-flex size-10 items-center justify-center rounded-md transition hover:bg-accent hover:text-accent-foreground";

@@ -548,6 +548,7 @@ function EpisodeCard({
 		// The whole description, as the card has room for two lines.
 		description: item.overview || undefined,
 		onPlay,
+		marks: "episode",
 		onMarkWatched: entry?.watched ? undefined : onMarkWatched,
 		onMarkUnwatched: entry?.watched ? onMarkUnwatched : undefined,
 	});

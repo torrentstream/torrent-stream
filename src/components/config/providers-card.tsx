@@ -338,7 +338,7 @@ function PrivateProvider({
 							<Toggle
 								label={t("Enable seeding")}
 								description={t(
-									"Keep torrents active until the provider no longer lists them as requiring seed.",
+									"Seed torrents for as long as the provider requires.",
 								)}
 								checked={config.seeding}
 								onChange={(seeding) =>

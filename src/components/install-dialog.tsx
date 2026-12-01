@@ -95,18 +95,14 @@ export function InstallDialog({
 				});
 
 				if (!authResponse.ok) {
-					throw new Error(
-						"Failed to authenticate. Please check your credentials.",
-					);
+					throw new Error("Could not sign in. Check your credentials.");
 				}
 
 				const authData: StremioAuthResponse = await authResponse.json();
 				finalAuthKey = authData.result?.authKey;
 
 				if (!finalAuthKey) {
-					throw new Error(
-						"Failed to authenticate. Please check your credentials.",
-					);
+					throw new Error("Could not sign in. Check your credentials.");
 				}
 			} else {
 				if (!authKey) {
@@ -131,18 +127,14 @@ export function InstallDialog({
 			);
 
 			if (!collectionResponse.ok) {
-				throw new Error(
-					"Failed to fetch addons. Please check your credentials.",
-				);
+				throw new Error("Could not load your addons. Check your credentials.");
 			}
 
 			const collectionData: StremioAddonCollectionResponse =
 				await collectionResponse.json();
 
 			if (!collectionData.result?.addons) {
-				throw new Error(
-					"Failed to fetch addons. Please check your credentials.",
-				);
+				throw new Error("Could not load your addons. Check your credentials.");
 			}
 
 			// Fetch the actual manifest object
@@ -150,7 +142,7 @@ export function InstallDialog({
 			const manifestResponse = await fetch(manifestUrl);
 
 			if (!manifestResponse.ok) {
-				throw new Error("Failed to fetch addon manifest. Please try again.");
+				throw new Error("Could not load the addon manifest. Try again.");
 			}
 
 			const manifest = await manifestResponse.json();
@@ -194,7 +186,7 @@ export function InstallDialog({
 			);
 
 			if (!setResponse.ok) {
-				throw new Error("Failed to install addon. Please try again.");
+				throw new Error("Could not install the addon. Try again.");
 			}
 
 			setSuccess(true);
@@ -208,7 +200,9 @@ export function InstallDialog({
 				setSuccess(false);
 			}, 3000);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Failed to install addon.");
+			setError(
+				err instanceof Error ? err.message : "Could not install the addon.",
+			);
 		} finally {
 			setLoading(false);
 		}
@@ -272,13 +266,13 @@ export function InstallDialog({
 			>
 				<DialogHeader>
 					<DialogTitle className="pr-10 leading-snug">
-						{t("Install Stremio Addon")}
+						{t("Install Stremio addon")}
 					</DialogTitle>
 					<DialogDescription>
 						{https
 							? t("Press the button below to install the addon to Stremio.")
 							: t(
-									"Please authenticate with Stremio. Your credentials will be sent directly to Stremio's API from your browser. Nothing is stored on the server.",
+									"Sign in to Stremio. Your browser sends your credentials directly to Stremio's API, and nothing is stored on the server.",
 								)}
 					</DialogDescription>
 				</DialogHeader>
@@ -291,20 +285,20 @@ export function InstallDialog({
 								className="flex-1"
 								onClick={() => setAuthMethod("key")}
 							>
-								{t("Auth Key")}
+								{t("Auth key")}
 							</Button>
 							<Button
 								variant={authMethod === "credentials" ? "default" : "outline"}
 								className="flex-1"
 								onClick={() => setAuthMethod("credentials")}
 							>
-								{t("Email & Password")}
+								{t("Email and password")}
 							</Button>
 						</div>
 
 						{authMethod === "key" && (
 							<Field>
-								<Label htmlFor="authKey">{t("Stremio Auth Key")}</Label>
+								<Label htmlFor="authKey">{t("Stremio auth key")}</Label>
 								<Input
 									id="authKey"
 									type="password"
@@ -315,7 +309,7 @@ export function InstallDialog({
 								/>
 								<FieldDescription className="text-xs">
 									{t(
-										"Get your auth key from Stremio Web: open DevTools console and run",
+										"To find your auth key, open Stremio Web, open the browser console and run:",
 									)}{" "}
 									<span className="block mt-2 break-all font-mono bg-accent p-2 rounded-md">
 										JSON.parse(localStorage.getItem("profile")).auth.key
@@ -327,7 +321,7 @@ export function InstallDialog({
 						{authMethod === "credentials" && (
 							<>
 								<Field>
-									<Label htmlFor="email">{t("Stremio Email")}</Label>
+									<Label htmlFor="email">{t("Stremio email")}</Label>
 									<Input
 										id="email"
 										type="email"
@@ -338,7 +332,7 @@ export function InstallDialog({
 									/>
 								</Field>
 								<Field>
-									<Label htmlFor="password">{t("Stremio Password")}</Label>
+									<Label htmlFor="password">{t("Stremio password")}</Label>
 									<Input
 										id="password"
 										type="password"
@@ -362,7 +356,7 @@ export function InstallDialog({
 							render={<Link href={`stremio://${host}${addonPath}`} />}
 							className="w-full text-white transition-all bg-[#5a4cad] hover:bg-[#695dac]"
 						>
-							{t("Install Addon")}
+							{t("Install addon")}
 						</Button>
 					) : (
 						<Button
@@ -373,15 +367,15 @@ export function InstallDialog({
 							{loading ? (
 								<>
 									<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-									{t("Installing Addon...")}
+									{t("Installing addon…")}
 								</>
 							) : success ? (
 								<>
 									<Check className="mr-2 h-4 w-4" />
-									{t("Installed Addon Successfully!")}
+									{t("Addon installed")}
 								</>
 							) : (
-								t("Install Addon")
+								t("Install addon")
 							)}
 						</Button>
 					)}
@@ -394,12 +388,12 @@ export function InstallDialog({
 						{copied ? (
 							<>
 								<Check className="mr-2 h-4 w-4" />
-								{t("Copied Manifest URL!")}
+								{t("Manifest URL copied")}
 							</>
 						) : (
 							<>
 								<Copy className="mr-2 h-4 w-4" />
-								{t("Copy Manifest URL")}
+								{t("Copy manifest URL")}
 							</>
 						)}
 					</Button>

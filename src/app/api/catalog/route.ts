@@ -44,9 +44,9 @@ export async function GET(request: NextRequest) {
 		const response = await fetchTmdb(url);
 		if (!response.ok) {
 			return response.status === 404
-				? errorResponse("This title could not be found.", 404)
+				? errorResponse("This movie or show could not be found.", 404)
 				: errorResponse(
-						"The movie catalog is temporarily unavailable. Please try again.",
+						"The movie catalog is temporarily unavailable. Try again.",
 						502,
 					);
 		}
@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
 			)
 		) {
 			return errorResponse(
-				"This title is not available yet. Titles appear one day after their release date.",
+				"This movie or show is not available yet. New releases appear one day after their release date.",
 				404,
 			);
 		}
@@ -80,10 +80,7 @@ export async function GET(request: NextRequest) {
 			);
 		return NextResponse.json({ ...data, media_type: type });
 	} catch {
-		return errorResponse(
-			"Could not reach the movie catalog. Please try again.",
-			502,
-		);
+		return errorResponse("Could not reach the movie catalog. Try again.", 502);
 	}
 }
 

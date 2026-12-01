@@ -40,9 +40,9 @@ export function MetadataCard({
 				</p>
 			</div>
 			<NumberField
-				label="Continue watching"
+				label={t("Continue watching")}
 				description={t(
-					"Titles last played longer ago stay off Continue watching. 0 shows them all.",
+					"Hide titles from Continue watching after this many days without playing. 0 never hides them.",
 				)}
 				unit={t("days")}
 				min={0}

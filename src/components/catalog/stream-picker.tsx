@@ -84,9 +84,7 @@ export function StreamPicker({
 	if (!imdbId)
 		return (
 			<p className="rounded-xl border p-6 text-muted-foreground">
-				{t(
-					"This title has no IMDb reference yet, so streams cannot be searched.",
-				)}
+				{t("This title has no IMDb ID yet, so streams cannot be searched.")}
 			</p>
 		);
 	return (

@@ -81,9 +81,7 @@ export async function fetchCatalog<T>(url: string): Promise<T> {
 	const response = await fetch(url);
 	if (!response.ok) {
 		const body = await response.json().catch(() => null);
-		throw new Error(
-			body?.error || "Could not load this page. Please try again.",
-		);
+		throw new Error(body?.error || "Could not load this page. Try again.");
 	}
 	return response.json();
 }

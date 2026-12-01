@@ -158,7 +158,7 @@ export function MediaBrowser() {
 						title={
 							!discovery
 								? t(
-										"Choose Movies or TV shows and a non-trending sort to filter by genre or year.",
+										"Genre and year filters work with Movies or TV shows sorted by anything but Trending.",
 									)
 								: undefined
 						}
@@ -179,7 +179,7 @@ export function MediaBrowser() {
 						title={
 							!discovery
 								? t(
-										"Choose Movies or TV shows and a non-trending sort to filter by genre or year.",
+										"Genre and year filters work with Movies or TV shows sorted by anything but Trending.",
 									)
 								: undefined
 						}
@@ -210,7 +210,7 @@ export function MediaBrowser() {
 							})
 						}
 					>
-						<option value="all">{t("All titles")}</option>
+						<option value="all">{t("Movies and shows")}</option>
 						<option value="movie">{t("Movies")}</option>
 						<option value="tv">{t("TV shows")}</option>
 					</FilterSelect>
@@ -342,9 +342,9 @@ function TitleGrid({ filters }: { filters: string }) {
 			{!loading && !error && !titles.length && (
 				<div className="py-20 text-center">
 					<Film className="mx-auto mb-4 size-9 text-muted-foreground" />
-					<h2 className="text-xl font-medium">{t("No titles found")}</h2>
+					<h2 className="text-xl font-medium">{t("Nothing found")}</h2>
 					<p className="mt-2 text-muted-foreground">
-						{t("Try another title or a different category.")}
+						{t("Try another search or filter.")}
 					</p>
 				</div>
 			)}

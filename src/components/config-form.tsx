@@ -105,13 +105,11 @@ export function ConfigForm({ initialSnapshot }: { initialSnapshot: Snapshot }) {
 								{ count: result.interruptedStreams },
 							)
 						: t("Saved. Torrents reloaded.")
-					: t("Configuration saved and applied."),
+					: t("Settings saved and applied."),
 			);
 		} catch (cause) {
 			setError(
-				cause instanceof Error
-					? cause.message
-					: t("Could not save configuration."),
+				cause instanceof Error ? cause.message : t("Could not save settings."),
 			);
 			setConfirmation(undefined);
 		} finally {
@@ -218,7 +216,7 @@ export function ConfigForm({ initialSnapshot }: { initialSnapshot: Snapshot }) {
 							disabled={saving}
 							variant="destructive"
 						>
-							{t("Reload and save")}
+							{t("Save and reload")}
 						</Button>
 					</DialogFooter>
 				</DialogContent>

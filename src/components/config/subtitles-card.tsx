@@ -74,7 +74,7 @@ export function SubtitlesCard({
 				</div>
 				<p className="text-xs leading-relaxed text-muted-foreground">
 					{t(
-						"Sign in to use your account’s download allowance. Without a login, OpenSubtitles applies its anonymous download limit.",
+						"Sign in to use your account's download limit. Without it, you can download fewer subtitles a day.",
 					)}
 				</p>
 			</div>
@@ -94,7 +94,7 @@ export function SubtitlesCard({
 			/>
 			<p className="text-xs leading-relaxed text-muted-foreground">
 				{t(
-					"Choose subtitle languages. With none selected, subtitle search is disabled.",
+					"Subtitles are searched in these languages. Select none to turn subtitle search off.",
 				)}
 			</p>
 		</Section>
