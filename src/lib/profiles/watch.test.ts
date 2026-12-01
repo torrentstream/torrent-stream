@@ -462,14 +462,14 @@ describe("show history", () => {
 		assert.deepEqual(continueEpisode(state, 1396), ep(2, 1));
 	});
 
-	it("keeps a hand mark from moving a show back after a clear", () => {
+	it("moves a show back to an earlier episode marked by hand", () => {
 		const state = empty();
 		for (const episode of [1, 2, 3, 4])
 			applyProgress(state, seen(1, episode), episode);
 		applyProgress(state, seen(2, 1), 5);
 		clearProgress(state, "tv", 1396, ep(2, 1));
 		applyProgress(state, { ...seen(1, 2), byHand: true }, 6);
-		assert.deepEqual(continueEpisode(state, 1396), ep(1, 5));
+		assert.deepEqual(continueEpisode(state, 1396), ep(1, 3));
 	});
 
 	it("stays on the regular episode while a special is watched", () => {
@@ -498,7 +498,7 @@ describe("show history", () => {
 		);
 	});
 
-	it("keeps a hand mark from moving a show back or onto the row", () => {
+	it("moves a show to an episode marked by hand, not onto the row", () => {
 		const state = empty();
 		applyProgress(
 			state,
@@ -513,9 +513,9 @@ describe("show history", () => {
 		);
 		state.titles["tv:1396"].hidden = true;
 		applyProgress(state, { ...seen(1, 2), byHand: true }, 2);
-		assert.deepEqual(state.titles["tv:1396"].last, ep(2, 5));
+		assert.deepEqual(state.titles["tv:1396"].last, ep(1, 2));
 		assert.equal(state.titles["tv:1396"].hidden, true);
-		assert.deepEqual(continueEpisode(state, 1396), ep(2, 5));
+		assert.deepEqual(continueEpisode(state, 1396), ep(1, 3));
 		applyProgress(state, { ...seen(2, 6), byHand: true }, 3);
 		assert.deepEqual(continueEpisode(state, 1396), ep(2, 7));
 	});
