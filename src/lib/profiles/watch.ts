@@ -405,8 +405,9 @@ export interface ProgressInput {
 	/** Ended, or marked as watched by hand. */
 	watched?: boolean;
 	/**
-	 * Marked as watched by hand: it moves a show on only past its last played
-	 * episode, and does not bring it back to "Continue watching".
+	 * Marked as watched by hand: it moves a show to the episode like playing
+	 * it does (as Trakt does too), but does not bring it back to "Continue
+	 * watching".
 	 */
 	byHand?: boolean;
 	/** The stream playing; kept from earlier progress when missing. */
@@ -528,16 +529,10 @@ export function applyProgress(
 	};
 	const tKey = titleKey(input.type, input.id);
 	const previous = state.titles[tKey];
-	// Playing moves a show to the episode; a hand mark only forward. A special
+	// Playing or marking moves a show to the episode, back too. A special
 	// leaves it at the regular episode it was at.
-	const special =
-		input.episode?.season === 0 && (previous?.last?.season ?? 0) > 0;
 	const moves =
-		!special &&
-		(!input.byHand ||
-			!input.episode ||
-			!previous?.last ||
-			compareEpisodes(input.episode, previous.last) >= 0);
+		input.episode?.season !== 0 || !((previous?.last?.season ?? 0) > 0);
 	state.titles[tKey] = {
 		type: input.type,
 		id: input.id,
