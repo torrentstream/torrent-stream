@@ -145,9 +145,7 @@ export function MediaBrowser() {
 	}
 	return (
 		<div className="space-y-6">
-			<ContinueWatching
-				type={type === "movie" || type === "tv" ? type : undefined}
-			/>
+			<ContinueWatching />
 			<header className={headerClass}>
 				<BrowseSearch query={query} onSearch={(q) => navigate({ q })} />
 				<div className={filtersClass}>
