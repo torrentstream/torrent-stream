@@ -25,11 +25,11 @@ export function InstallButton({ fullWidth = false }: { fullWidth?: boolean }) {
 			>
 				<StremioIcon />
 				{fullWidth ? (
-					t("Install Stremio Addon")
+					t("Install Stremio addon")
 				) : (
 					<>
 						<span className="hidden md:inline">
-							{t("Install Stremio Addon")}
+							{t("Install Stremio addon")}
 						</span>
 						<span className="md:hidden">{t("Install")}</span>
 					</>

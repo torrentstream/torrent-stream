@@ -95,7 +95,9 @@ export function SearchCard({
 									})
 								}
 							>
-								{formatStrings[format]}
+								{format === TorrentFormat.Unknown
+									? t("Unknown")
+									: formatStrings[format]}
 							</Chip>
 						);
 					})}

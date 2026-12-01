@@ -104,6 +104,7 @@ export function useTitleWatch({
 	const { press, actions } = useCardActions({
 		title: name,
 		description: overview || undefined,
+		marks: type === "tv" ? "show" : undefined,
 		onMarkWatched: progress.watched
 			? undefined
 			: () => void markWatched().catch(() => undefined),

@@ -91,10 +91,8 @@ function TraktLogin({ profileId }: { profileId: string }) {
 					{connected && importing
 						? t("Importing the Trakt watch history…")
 						: connected
-							? t(
-									"What this profile plays is scrobbled to Trakt. Logging out keeps the watch history here.",
-								)
-							: t("Log in to scrobble what this profile plays to Trakt.")}
+							? t("Your profile's watch history syncs with Trakt.")
+							: t("Log in to sync your profile's watch history with Trakt.")}
 				</p>
 				{error && (
 					<p role="alert" className="mt-1 text-xs text-destructive">
@@ -191,7 +189,7 @@ function TraktCodeDialog({
 				<DialogHeader>
 					<DialogTitle>{t("Log in to Trakt")}</DialogTitle>
 					<DialogDescription>
-						{t("Open Trakt and enter this code to log this profile in.")}
+						{t("Enter this code on Trakt to log in.")}
 					</DialogDescription>
 				</DialogHeader>
 				{code && (

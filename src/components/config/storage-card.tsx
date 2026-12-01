@@ -35,8 +35,8 @@ export function StorageCard({
 						<span className="block font-medium capitalize">{t(mode)}</span>
 						<span className="text-xs text-muted-foreground">
 							{mode === "memory"
-								? t("No downloaded data is retained.")
-								: t("Supports retention and seeding.")}
+								? t("Nothing is kept after playback.")
+								: t("Files can be kept and seeded.")}
 						</span>
 					</button>
 				))}
@@ -46,7 +46,7 @@ export function StorageCard({
 				<NumberField
 					label={t("Memory per stream")}
 					description={t(
-						"Maximum chunk cache allocated to each active stream.",
+						"Maximum memory each playing stream uses for buffering.",
 					)}
 					value={config.storage.streamMemoryLimit / 1024 ** 2}
 					unit="MB"
@@ -81,9 +81,7 @@ export function StorageCard({
 					</div>
 					<Toggle
 						label={t("Keep downloaded files")}
-						description={t(
-							"Do not delete payload files when torrents leave the client.",
-						)}
+						description={t("Keep files on disk when a torrent is removed.")}
 						checked={config.storage.keepFiles}
 						onChange={(checked) =>
 							update((next) => {
@@ -92,9 +90,9 @@ export function StorageCard({
 						}
 					/>
 					<Toggle
-						label={t("Download while idle")}
+						label={t("Download in background")}
 						description={t(
-							"Continue downloading files that have already been streamed.",
+							"Keep downloading files you started watching after playback stops.",
 						)}
 						checked={config.storage.idleDownload}
 						onChange={(checked) =>

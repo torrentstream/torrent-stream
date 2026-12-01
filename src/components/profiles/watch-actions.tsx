@@ -89,6 +89,7 @@ export function WatchActionsDialog({
 	title,
 	detail,
 	description,
+	marks,
 	onMarkWatched,
 	onMarkUnwatched,
 	info,
@@ -104,10 +105,12 @@ export function WatchActionsDialog({
 	detail?: string;
 	/** Its summary. */
 	description?: string;
+	/** What the mark buttons mark, named on them; unnamed by default. */
+	marks?: "show" | "episode";
 	onMarkWatched?: () => void;
 	onMarkUnwatched?: () => void;
-	/** Its page, to open. */
-	info?: string;
+	/** Its page, to open, and what its button says. */
+	info?: { href: string; label: string };
 	onPlay?: () => void;
 	/** What the play button says; "Play episode" by default. */
 	playLabel?: string;
@@ -159,16 +162,24 @@ export function WatchActionsDialog({
 							size="lg"
 							variant="outline"
 							nativeButton={false}
-							render={<Link href={info} onClick={() => onOpenChange(false)} />}
+							render={
+								<Link href={info.href} onClick={() => onOpenChange(false)} />
+							}
 						>
 							<Info />
-							{t("Details")}
+							{info.label}
 						</Button>
 					)}
 					{onMarkWatched && (
 						<Button size="lg" variant="outline" onClick={run(onMarkWatched)}>
 							<Eye />
-							{t("Mark as watched")}
+							{t(
+								marks === "show"
+									? "Mark show as watched"
+									: marks === "episode"
+										? "Mark episode as watched"
+										: "Mark as watched",
+							)}
 						</Button>
 					)}
 					{onMarkUnwatched && (
@@ -178,7 +189,13 @@ export function WatchActionsDialog({
 							onClick={run(onMarkUnwatched)}
 						>
 							<EyeOff />
-							{t("Mark as not watched")}
+							{t(
+								marks === "show"
+									? "Mark show as unwatched"
+									: marks === "episode"
+										? "Mark episode as unwatched"
+										: "Mark as unwatched",
+							)}
 						</Button>
 					)}
 					{onRemove && (

@@ -23,7 +23,7 @@ export function BrowseSearch({
 		>
 			<input
 				aria-label={t("Search movies and shows")}
-				placeholder={t("Search movies & shows")}
+				placeholder={t("Search movies and shows")}
 				value={value}
 				onChange={(e) => setValue(e.target.value)}
 				maxLength={200}

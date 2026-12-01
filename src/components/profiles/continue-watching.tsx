@@ -134,7 +134,7 @@ function ContinueCard({
 	onPlay: () => void;
 }) {
 	const { t, language } = useLanguage();
-	const { hideTitle } = useProfiles();
+	const { hideTitle, saveProgress } = useProfiles();
 	const { title, episode, entry } = item;
 	const href = titlePageHref(title.type, title.id, episode);
 	// The name and pictures, from TMDB.
@@ -181,16 +181,34 @@ function ContinueCard({
 		.join(" · ");
 	const subject = episodeLabel ? `${name} · ${episodeLabel}` : name;
 
-	// Hidden until it is played again; its progress stays.
-	const removeFromRow = () => {
-		hideTitle(title.type, title.id);
-		// To the row's heading; with the row gone, to the search below it.
+	// To the row's heading; with the row gone, to the search below it.
+	const focusRow = () =>
 		requestAnimationFrame(() =>
 			(
 				document.getElementById("continue-watching") ??
 				document.querySelector<HTMLElement>("main input")
 			)?.focus(),
 		);
+	// Hidden until it is played again; its progress stays.
+	const removeFromRow = () => {
+		hideTitle(title.type, title.id);
+		focusRow();
+	};
+	// The movie leaves the row; a show moves on to the episode after.
+	const markWatched = () => {
+		void saveProgress({
+			type: title.type,
+			id: title.id,
+			episode,
+			seasonEpisodes: details.data
+				? regularSeasonEpisodes(details.data)
+				: undefined,
+			position: 0,
+			duration: entry?.duration ?? 0,
+			watched: true,
+			byHand: true,
+		});
+		focusRow();
 	};
 	const detailId = useId();
 
@@ -199,7 +217,12 @@ function ContinueCard({
 		title: name,
 		detail,
 		description: summary || undefined,
-		info: href,
+		info: {
+			href,
+			label: t(title.type === "tv" ? "Go to show" : "Go to movie"),
+		},
+		marks: episode ? "episode" : undefined,
+		onMarkWatched: markWatched,
 		onRemove: removeFromRow,
 	});
 

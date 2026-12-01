@@ -33,11 +33,9 @@ export function TorrentCard({
 				/>
 				<NumberField
 					label={t("Add timeout")}
-					description={t(
-						"Cancel when torrent metadata cannot be fetched within this time.",
-					)}
+					description={t("How long to wait for a torrent's metadata.")}
 					value={config.torrent.addTimeout / 1000}
-					unit="seconds"
+					unit={t("seconds")}
 					min={1}
 					valueResolution={1 / 1000}
 					onChange={(value) =>
@@ -49,10 +47,10 @@ export function TorrentCard({
 				<NumberField
 					label={t("Stream idle timeout")}
 					description={t(
-						"A stream is released after receiving no reads for this long.",
+						"How long a stream stays open after the player stops requesting data.",
 					)}
 					value={config.torrent.idleTimeout / 1000}
-					unit="seconds"
+					unit={t("seconds")}
 					min={1}
 					valueResolution={1 / 1000}
 					onChange={(value) =>
@@ -64,10 +62,10 @@ export function TorrentCard({
 				<NumberField
 					label={t("Torrent removal delay")}
 					description={t(
-						"How long an unused, non-seeding torrent remains loaded.",
+						"How long a torrent that is no longer streamed or seeded stays loaded.",
 					)}
 					value={config.torrent.removeTimeout / 1000}
-					unit="seconds"
+					unit={t("seconds")}
 					min={0}
 					valueResolution={1 / 1000}
 					onChange={(value) =>
@@ -79,10 +77,10 @@ export function TorrentCard({
 				<NumberField
 					label={t("Web request timeout")}
 					description={t(
-						"Cancel provider and metadata web requests after this time.",
+						"How long to wait for provider and metadata requests.",
 					)}
 					value={config.search.requestTimeout / 1000}
-					unit="seconds"
+					unit={t("seconds")}
 					min={1}
 					valueResolution={1 / 1000}
 					onChange={(value) =>

@@ -64,15 +64,13 @@ export function TorrentList({ torrents }: { torrents: TorrentStats }) {
 				>
 					<h2 className="font-medium">{t("No active torrents")}</h2>
 					<p className="mt-2 text-sm text-muted-foreground">
-						{t(
-							"Start watching some streams before you can monitor torrent progress on this page.",
-						)}
+						{t("Torrents you play show up here.")}
 					</p>
 					<Link
 						href="/"
 						className="mt-4 inline-block text-sm underline underline-offset-4"
 					>
-						{t("Browse titles")}
+						{t("Browse")}
 					</Link>
 				</div>
 			)}
@@ -334,7 +332,7 @@ function TorrentCard({
 				<div ref={filesParent}>
 					{files.length > 0 && (
 						<div key="header" className="mt-4 font-semibold">
-							{t("Files:")}
+							{t("Files")}
 						</div>
 					)}
 					{files.map((file) => (

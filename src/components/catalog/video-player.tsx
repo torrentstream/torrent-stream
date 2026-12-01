@@ -293,7 +293,7 @@ function Playback({
 			{error && (
 				<div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center text-white pointer-events-none">
 					<h2 className="text-xl font-semibold">
-						{t("Couldn’t prepare stream")}
+						{t("Could not prepare the stream")}
 					</h2>
 					<p className="text-sm text-white/60">{t(error)}</p>
 					<button
@@ -301,7 +301,7 @@ function Playback({
 						className="pointer-events-auto rounded-lg bg-white/15 px-5 py-2.5 hover:bg-white/25"
 						onClick={onRetry}
 					>
-						{t("Retry")}
+						{t("Try again")}
 					</button>
 					{onChooseStream && (
 						<button
