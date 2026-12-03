@@ -19,8 +19,12 @@ test("builds the upstream URL for each kind of request", () => {
 		`discover/movie?${common}&page=2&sort_by=vote_average.desc&with_genres=28&primary_release_year=2020&vote_count.gte=200&primary_release_date.lte=2026-01-01`,
 	);
 	assert.equal(
-		tmdbUrl("type=tv&sort=oldest"),
-		`discover/tv?${common}&page=1&sort_by=first_air_date.asc&first_air_date.lte=2026-01-01`,
+		tmdbUrl("type=movie&sort=newest"),
+		`discover/movie?${common}&page=1&sort_by=primary_release_date.desc&vote_count.gte=20&primary_release_date.lte=2026-01-01`,
+	);
+	assert.equal(
+		tmdbUrl("type=tv&sort=popular"),
+		`discover/tv?${common}&page=1&sort_by=popularity.desc&first_air_date.lte=2026-01-01`,
 	);
 	assert.equal(
 		tmdbUrl("type=tv&id=1399"),
@@ -59,6 +63,7 @@ test("rejects invalid requests", () => {
 		"type=movie&year=1899",
 		"type=movie&year=2028",
 		"type=movie&sort=best",
+		"type=movie&sort=oldest",
 		`q=${"x".repeat(201)}`,
 	])
 		assert.equal(tmdbUrl(query), null, query);
