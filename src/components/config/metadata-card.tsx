@@ -1,6 +1,6 @@
 import { useLanguage } from "@/components/language-provider";
 import type { RuntimeConfig } from "@/lib/config/schema";
-import { NumberField, PasswordField, Section } from "./fields";
+import { NumberField, PasswordField, Section, Toggle } from "./fields";
 
 export function MetadataCard({
 	config,
@@ -50,6 +50,18 @@ export function MetadataCard({
 				onChange={(value) =>
 					update((next) => {
 						next.continueWatchingDays = Math.round(value);
+					})
+				}
+			/>
+			<Toggle
+				label={t("Hide watched titles")}
+				description={t(
+					"Leave watched movies, and shows with every aired episode watched, out of browsing and the Stremio addon's catalogs. Search still finds them.",
+				)}
+				checked={config.hideWatched}
+				onChange={(checked) =>
+					update((next) => {
+						next.hideWatched = checked;
 					})
 				}
 			/>

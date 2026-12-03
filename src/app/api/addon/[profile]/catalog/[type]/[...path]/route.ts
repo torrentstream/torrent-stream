@@ -3,7 +3,8 @@ import { getRuntimeConfig } from "@/lib/config/runtime";
 import { fetchCatalog, isAddonType, parseCatalogPath } from "@/lib/media/addon";
 import { releaseCutoffDate } from "@/lib/media/catalog";
 import { DEFAULT_TMDB_API_KEY } from "@/lib/media/tmdb";
-import { getProfile } from "@/lib/profiles/storage";
+import { getProfile, getWatchState } from "@/lib/profiles/storage";
+import { titleWatch } from "@/lib/profiles/watch";
 
 /**
  * The titles of a catalog: "popular.json", or with its filters and how many
@@ -31,6 +32,7 @@ export async function GET(
 			{ status: 400 },
 		);
 	const { config } = getRuntimeConfig(profile);
+	const watch = config.hideWatched ? getWatchState(profile) : undefined;
 	try {
 		const metas = await fetchCatalog(
 			type,
@@ -38,6 +40,7 @@ export async function GET(
 			config.language,
 			config.tmdbApiKey || DEFAULT_TMDB_API_KEY,
 			releaseCutoffDate(),
+			watch && ((kind, id) => titleWatch(watch, kind, id).watched),
 		);
 		return NextResponse.json({ metas });
 	} catch {

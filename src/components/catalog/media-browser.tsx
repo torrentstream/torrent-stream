@@ -15,6 +15,7 @@ import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
 import { useLanguage } from "@/components/language-provider";
 import { ContinueWatching } from "@/components/profiles/continue-watching";
+import { useProfiles } from "@/components/profiles/profile-provider";
 import { useTitleWatch } from "@/components/profiles/title-watch";
 import { longPressClass } from "@/components/profiles/watch-actions";
 import { ProgressBar } from "@/components/profiles/watch-ui";
@@ -28,6 +29,7 @@ import {
 	titleName,
 	titleYear,
 } from "@/lib/media/catalog";
+import { titleWatch } from "@/lib/profiles/watch";
 import { BrowseSearch } from "./browse-search";
 import { FilterSelect } from "./filter-select";
 import { posterGridClass } from "./grid";
@@ -240,13 +242,21 @@ export function MediaBrowser() {
 					</FilterSelect>
 				</div>
 			</header>
-			<TitleGrid key={filters} filters={filters} />
+			<TitleGrid key={filters} filters={filters} searching={!!query} />
 		</div>
 	);
 }
 
-function TitleGrid({ filters }: { filters: string }) {
+function TitleGrid({
+	filters,
+	searching,
+}: {
+	filters: string;
+	/** Search finds watched titles too. */
+	searching: boolean;
+}) {
 	const { t } = useLanguage();
+	const { watch, hideWatched } = useProfiles();
 	const gridRef = useRef<HTMLDivElement>(null);
 	const sentinelRef = useRef<HTMLDivElement>(null);
 	const [columns, setColumns] = useState(2);
@@ -269,7 +279,12 @@ function TitleGrid({ filters }: { filters: string }) {
 				.flatMap((page) => page.results)
 				.map((title) => [`${title.media_type}-${title.id}`, title]),
 		).values(),
-	];
+	].filter(
+		(title) =>
+			!hideWatched ||
+			searching ||
+			!titleWatch(watch, title.media_type, title.id).watched,
+	);
 	const hasMore =
 		!data || data.length < (data[data.length - 1]?.total_pages || 0);
 	const loading =
