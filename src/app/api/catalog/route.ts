@@ -1,35 +1,28 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
-	type CatalogResults,
 	type Episode,
 	isReleased,
 	releaseCutoffDate,
 	type TitleDetails,
 } from "@/lib/media/catalog";
 import {
-	applyEnglishFallback,
-	needsEnglishFallback,
-} from "@/lib/media/metadata-language";
-import {
 	resolveSeriesStreamReference,
 	type StreamReference,
 } from "@/lib/media/stream-reference";
 import {
 	buildTmdbUrl,
-	type CatalogRequest,
 	DEFAULT_TMDB_API_KEY,
 	parseCatalogRequest,
 } from "@/lib/media/tmdb";
+import {
+	fetchTmdb,
+	fillMissingFromEnglish,
+	releasedTitles,
+} from "@/lib/media/tmdb-fetch";
 import { requestConfig } from "@/lib/profiles/request";
 
 const errorResponse = (error: string, status: number) =>
 	NextResponse.json({ error }, { status });
-
-const fetchTmdb = (url: URL, timeout = 10000) =>
-	fetch(url, {
-		next: { revalidate: 900 },
-		signal: AbortSignal.timeout(timeout),
-	});
 
 export async function GET(request: NextRequest) {
 	const catalogRequest = parseCatalogRequest(request.nextUrl.searchParams);
@@ -84,24 +77,6 @@ export async function GET(request: NextRequest) {
 	}
 }
 
-/** Fills fields TMDB has no translation for from the English response. */
-async function fillMissingFromEnglish(
-	data: Record<string, unknown>,
-	url: URL,
-	language: CatalogRequest["language"],
-) {
-	if (!needsEnglishFallback(data, language)) return;
-	try {
-		const englishUrl = new URL(url);
-		englishUrl.searchParams.set("language", "en");
-		const response = await fetchTmdb(englishUrl);
-		if (response.ok)
-			applyEnglishFallback(data, await response.json(), language);
-	} catch {
-		/* Keep localized metadata available when English enrichment fails. */
-	}
-}
-
 /** Series without an IMDb id need another reference to look up streams. */
 async function addStreamReference(
 	data: { episodes?: Episode[]; stream_reference?: StreamReference },
@@ -125,27 +100,4 @@ async function addStreamReference(
 	} catch {
 		/* Optional enrichment must not prevent episode browsing. */
 	}
-}
-
-/** A list page limited to released movies and series. */
-function releasedTitles(
-	catalog: CatalogResults,
-	type: CatalogRequest["type"],
-	cutoff: string,
-) {
-	return {
-		page: catalog.page,
-		total_pages: Math.min(catalog.total_pages, 500),
-		results: catalog.results
-			.filter(
-				(item) => type !== "all" || ["movie", "tv"].includes(item.media_type),
-			)
-			.map((item) => ({ ...item, media_type: item.media_type || type }))
-			.filter((item) =>
-				isReleased(
-					item.media_type === "tv" ? item.first_air_date : item.release_date,
-					cutoff,
-				),
-			),
-	};
 }
