@@ -69,7 +69,9 @@ function ensureStorageDirectory(config: ServerSettings) {
 }
 
 function parseStored(value: unknown): StoredConfig {
-	return serverSettings(parseRuntimeConfig(value ?? {}));
+	return serverSettings(
+		parseRuntimeConfig(value ?? {}, deploymentConfig.dataPath),
+	);
 }
 
 function snapshot(stored: StoredConfig, warning?: string): StoredSnapshot {
@@ -161,7 +163,7 @@ export function saveRuntimeConfig(value: unknown, expectedRevision: string) {
 			"Configuration changed in another tab. Reload before saving again.",
 		);
 	}
-	const config = parseRuntimeConfig(value);
+	const config = parseRuntimeConfig(value, deploymentConfig.dataPath);
 	const server = serverSettings(config);
 	ensureStorageDirectory(server);
 	const profileId = currentProfileId();

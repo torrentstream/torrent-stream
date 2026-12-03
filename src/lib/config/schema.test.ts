@@ -47,4 +47,19 @@ describe("server and profile settings", () => {
 		assert.equal(parseRuntimeConfig({ language: "de" }).language, "en");
 		assert.equal(parseRuntimeConfig({}).language, "en");
 	});
+
+	it("takes the deployment's data folder when no storage path is saved", () => {
+		assert.equal(parseRuntimeConfig({}).storage.path, "/data");
+		assert.equal(
+			parseRuntimeConfig({}, "/home/user/torrent-stream/data").storage.path,
+			"/home/user/torrent-stream/data",
+		);
+		assert.equal(
+			parseRuntimeConfig(
+				{ storage: { path: "/media" } },
+				"/home/user/torrent-stream/data",
+			).storage.path,
+			"/media",
+		);
+	});
 });

@@ -114,12 +114,17 @@ export const profileSettings = ({
 	...profile
 }: RuntimeConfig): ProfileSettings => profile;
 
-export function createDefaultRuntimeConfig(): RuntimeConfig {
+/**
+ * The settings before anything is saved. `dataPath` is the deployment's
+ * folder for downloads (`DATA_PATH`); this module also runs in the browser,
+ * so the server passes it in.
+ */
+export function createDefaultRuntimeConfig(dataPath = "/data"): RuntimeConfig {
 	return {
 		language: "en",
 		storage: {
 			mode: "memory",
-			path: "/data",
+			path: dataPath,
 			streamMemoryLimit: 128 * 1024 * 1024,
 			keepFiles: false,
 			idleDownload: false,
@@ -232,8 +237,11 @@ function parseOrder<T extends string>(
 	return [...value] as T[];
 }
 
-export function parseRuntimeConfig(value: unknown): RuntimeConfig {
-	const defaults = createDefaultRuntimeConfig();
+export function parseRuntimeConfig(
+	value: unknown,
+	dataPath?: string,
+): RuntimeConfig {
+	const defaults = createDefaultRuntimeConfig(dataPath);
 	const root = object(value);
 	const storage = object(root.storage);
 	const torrent = object(root.torrent);

@@ -1,0 +1,219 @@
+name: Release installers
+
+# Publishes what the one-line installers fetch, like the Docker images:
+# `latest` from main, `preview` from develop. Each release holds
+# torrent-stream.tar.gz and install.sh / install.ps1 with the channel
+# written in. A release is replaced only after the installers have run on
+# Linux, macOS and Windows. Autostart is not checked there: whether it runs
+# depends on the CI machine (Windows runners have no logged-in user).
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.channel.outputs.channel }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Pick the channel
+        id: channel
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            echo channel=latest >>"$GITHUB_OUTPUT"
+          else
+            echo channel=preview >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.1
+
+      # With install scripts: `next build` loads WebTorrent, which needs its
+      # native modules. The package leaves them out; the installers build
+      # them on each machine.
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build the package
+        run: node scripts/package.mjs "${{ steps.channel.outputs.channel }}" release
+
+      # The Node version is the Docker image's, from the Dockerfile.
+      - name: Write the channel into the installers
+        run: |
+          node_version=$(sed -n 's/^ARG NODE_VERSION=//p' Dockerfile)
+          [ -n "$node_version" ]
+          for script in install.sh install.ps1; do
+            sed -e "s/__CHANNEL__/${{ steps.channel.outputs.channel }}/" \
+              -e "s/__NODE_VERSION__/$node_version/" "scripts/$script" >"release/$script"
+          done
+          ! grep -n '__CHANNEL__\|__NODE_VERSION__' release/install.sh release/install.ps1
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release/
+
+  smoke-unix:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Download
+        uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+
+      - name: Install
+        env:
+          TORRENT_STREAM_PACKAGE: ${{ github.workspace }}/release/torrent-stream.tar.gz
+          TORRENT_STREAM_AUTOSTART: "no"
+        run: sh release/install.sh </dev/null
+
+      - name: Start, check, stop
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          torrent-stream start
+          for i in $(seq 1 30); do
+            curl -fsS -o /dev/null http://localhost:3000/ && break
+            sleep 2
+          done
+          for path in / /config /torrents /api/catalog /api/player/wasm; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:3000$path")
+            echo "$path $code"
+            [ "$code" = 200 ]
+          done
+          torrent-stream stop
+
+      - name: Update over the install, then uninstall
+        env:
+          TORRENT_STREAM_PACKAGE: ${{ github.workspace }}/release/torrent-stream.tar.gz
+          TORRENT_STREAM_AUTOSTART: "no"
+        run: |
+          sh release/install.sh </dev/null
+          "$HOME/.local/bin/torrent-stream" uninstall
+          [ ! -d "$HOME/torrent-stream/app" ]
+          [ -f "$HOME/torrent-stream/config/.env" ]
+
+      - name: Logs
+        if: failure()
+        run: cat "$HOME/torrent-stream/logs/torrent-stream.log" || true
+
+  smoke-windows:
+    needs: package
+    runs-on: windows-latest
+    steps:
+      - name: Download
+        uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+
+      - name: Install
+        shell: powershell
+        env:
+          TORRENT_STREAM_PACKAGE: ${{ github.workspace }}\release\torrent-stream.tar.gz
+          TORRENT_STREAM_AUTOSTART: "no"
+        run: Get-Content release\install.ps1 -Raw | Invoke-Expression
+
+      - name: Start, check, stop
+        shell: powershell
+        run: |
+          $ts = "$env:USERPROFILE\torrent-stream\bin\torrent-stream.cmd"
+          & $ts start
+          foreach ($i in 1..30) {
+            try { Invoke-WebRequest http://localhost:3000/ -UseBasicParsing | Out-Null; break } catch { Start-Sleep 2 }
+          }
+          foreach ($path in "/", "/config", "/torrents", "/api/catalog", "/api/player/wasm") {
+            $code = (Invoke-WebRequest "http://localhost:3000$path" -UseBasicParsing).StatusCode
+            "$path $code"
+            if ($code -ne 200) { exit 1 }
+          }
+          & $ts stop
+
+      - name: Update over the install, then uninstall
+        shell: powershell
+        env:
+          TORRENT_STREAM_PACKAGE: ${{ github.workspace }}\release\torrent-stream.tar.gz
+          TORRENT_STREAM_AUTOSTART: "no"
+        run: |
+          Get-Content release\install.ps1 -Raw | Invoke-Expression
+          & "$env:USERPROFILE\torrent-stream\bin\torrent-stream.cmd" uninstall
+          if (Test-Path "$env:USERPROFILE\torrent-stream\app") { exit 1 }
+          if (-not (Test-Path "$env:USERPROFILE\torrent-stream\config\.env")) { exit 1 }
+
+      - name: Logs
+        if: failure()
+        shell: powershell
+        run: Get-Content "$env:USERPROFILE\torrent-stream\logs\torrent-stream.log" -ErrorAction SilentlyContinue
+
+  publish:
+    needs: [package, smoke-unix, smoke-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CHANNEL: ${{ needs.package.outputs.channel }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download
+        uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+
+      # The release's tag follows the branch, like the Docker image's tag.
+      - name: Move the tag
+        run: |
+          git tag -f "$CHANNEL" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$CHANNEL"
+
+      - name: Publish
+        run: |
+          notes="Built from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}.
+
+          Install or update on Android (Termux), Linux and macOS:
+
+              curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/download/${CHANNEL}/install.sh | sh
+
+          On Windows (PowerShell):
+
+              irm https://github.com/${GITHUB_REPOSITORY}/releases/download/${CHANNEL}/install.ps1 | iex"
+          if [ "$CHANNEL" = latest ]; then
+            flags="--latest"
+            title="Latest (main)"
+          else
+            flags="--prerelease"
+            title="Preview (develop)"
+          fi
+          if gh release view "$CHANNEL" >/dev/null 2>&1; then
+            gh release edit "$CHANNEL" --title "$title" --notes "$notes" $flags
+          else
+            gh release create "$CHANNEL" --title "$title" --notes "$notes" $flags
+          fi
+          gh release upload "$CHANNEL" --clobber \
+            release/torrent-stream.tar.gz release/install.sh release/install.ps1

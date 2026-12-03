@@ -16,4 +16,6 @@ export const deploymentConfig = {
 	logLevel: parseEnum(LogLevel, process.env.LOG_LEVEL, LogLevel.Info),
 	encryptionKey: process.env.ENCRYPTION_KEY || "torrent_stream_default_key",
 	configPath: process.env.CONFIG_PATH || "/config",
+	// Where downloads go when no storage path is saved yet.
+	dataPath: process.env.DATA_PATH || "/data",
 };

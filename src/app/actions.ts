@@ -1,5 +1,6 @@
 "use server";
 
+import { deploymentConfig } from "@/lib/config/deployment";
 import {
 	currentProfileId,
 	getRuntimeConfig,
@@ -207,7 +208,7 @@ async function save(
 	expectedRevision: string,
 	confirmRestart: boolean,
 ): Promise<SaveConfigurationResult> {
-	const next = parseRuntimeConfig(value);
+	const next = parseRuntimeConfig(value, deploymentConfig.dataPath);
 	const previous = getRuntimeConfig();
 	const storageRestartRequired =
 		previous.config.storage.mode !== next.storage.mode ||
