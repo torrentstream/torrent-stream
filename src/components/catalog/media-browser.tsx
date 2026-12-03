@@ -231,14 +231,11 @@ export function MediaBrowser() {
 						<option disabled={type === "all"} value="popular">
 							{t("Popular")}
 						</option>
-						<option disabled={type === "all"} value="rating">
-							{t("Top rated")}
-						</option>
 						<option disabled={type === "all"} value="newest">
 							{t("Newest")}
 						</option>
-						<option disabled={type === "all"} value="oldest">
-							{t("Oldest")}
+						<option disabled={type === "all"} value="rating">
+							{t("Top rated")}
 						</option>
 					</FilterSelect>
 				</div>

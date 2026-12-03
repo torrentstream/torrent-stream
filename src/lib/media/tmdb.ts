@@ -3,7 +3,7 @@ import type { MediaType } from "./catalog";
 // Used when no personal API key is saved in Settings.
 export const DEFAULT_TMDB_API_KEY = "a4d9ad8d2d072c50dc998cc0d1a508fa";
 
-const SORTS = ["trending", "popular", "rating", "newest", "oldest"] as const;
+const SORTS = ["trending", "popular", "rating", "newest"] as const;
 
 export type CatalogRequest = {
 	type: "all" | MediaType;
@@ -95,15 +95,18 @@ function discoverParams(
 		popular: "popularity.desc",
 		rating: "vote_average.desc",
 		newest: `${dateField}.desc`,
-		oldest: `${dateField}.asc`,
 	}[sort as Exclude<CatalogRequest["sort"], "trending">];
 	const yearField =
 		type === "tv" ? "first_air_date_year" : "primary_release_year";
+	// Without some votes, the best rated and the newest are titles nobody saw.
+	const minimumVotes = { rating: "200", newest: "20" }[
+		sort as "rating" | "newest"
+	];
 	return {
 		sort_by: sortBy,
 		...(genre ? { with_genres: genre } : {}),
 		...(year ? { [yearField]: year } : {}),
-		...(sort === "rating" ? { "vote_count.gte": "200" } : {}),
+		...(minimumVotes ? { "vote_count.gte": minimumVotes } : {}),
 		[`${dateField}.lte`]: cutoff,
 	};
 }
