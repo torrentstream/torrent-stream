@@ -1,25 +1,57 @@
 # Torrent Stream
 
-Self-hosted Stremio addon for torrent streaming, with optional in-memory storage, and automatic TLS.
+Self-hostable media server and Stremio compatible addon for torrent streaming, with its own media browser and player, selectable in-memory storage or seeding support and automated TLS.
 
 ## How to run the app
 
-### Building Docker image from source
+### One-line installer
 
-1. Clone the repo
+On Linux, macOS and Android (in [Termux](https://termux.dev)):
+
 ```bash
-git clone https://github.com/torrentstream/torrent-stream.git
+curl -fsSL https://github.com/torrentstream/torrent-stream/releases/download/latest/install.sh | sh
 ```
 
-2. Edit the `.env` file as you need
-3. Start with Docker Compose:
-```bash
-docker compose up -d
+On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/torrentstream/torrent-stream/releases/download/latest/install.ps1 | iex
 ```
+
+There are two versions: `latest` is the stable one, built from the `main` branch, and `preview` has the newest changes, built from the `develop` branch. For `preview`, replace `latest` with `preview` in the address. Run the same line again to update; run the other one to switch.
+
+The installer needs no admin rights. It brings its own Node.js (Termux uses its `nodejs` package), and puts everything in a `torrent-stream` folder in your home folder:
+
+| Folder   | What it holds                                          |
+| -------- | ------------------------------------------------------ |
+| `app`    | The app, replaced by every update                      |
+| `config` | Settings, and `.env` with the ports and encryption key |
+| `data`   | Downloads, when storage is set to disk                 |
+| `logs`   | The log of the background server                       |
+
+The installer adds a `torrent-stream` command:
+
+| Command                         | What it does                                                  |
+| ------------------------------- | ------------------------------------------------------------- |
+| `torrent-stream`                | Runs the server until Ctrl+C                                  |
+| `torrent-stream start` / `stop` | Runs or stops it in the background                            |
+| `torrent-stream status`         | Says whether it runs, and the addresses to open               |
+| `torrent-stream autostart on`   | Starts it when you log in (when the phone starts, on Android) |
+| `torrent-stream logs`           | Follows the background server's log                           |
+| `torrent-stream update`         | Installs the newest version of the same channel               |
+| `torrent-stream uninstall`      | Removes it, keeping your settings; `--all` removes them too   |
+
+Autostart uses a systemd user service on Linux, a launch agent on macOS, a scheduled task on Windows, and the [Termux:Boot](https://wiki.termux.com/wiki/Termux:Boot) app on Android (install it from the same place as Termux, and open it once).
+
+On Android, the first install takes a few minutes, as parts of the app are compiled on the phone, and battery optimisation for Termux should be turned off, or Android may stop the server in the background.
+
+On Windows, allow Node.js on private networks when the firewall asks, or other devices can't reach the app.
 
 ### Using prebuilt Docker image
 
-1. Pull latest image from Docker Hub:
+There are two images: `latest` is the stable one, built from the `main` branch, and `preview` has the newest changes, built from the `develop` branch. For `preview`, replace `latest` with `preview` in the commands below.
+
+1. Pull the image from Docker Hub:
 ```bash
 docker pull torrentstream/torrent-stream:latest
 ```
@@ -46,6 +78,19 @@ docker run -d \
 Torrent Stream has no authentication by design. It is meant to run on a private/home network only: do not expose ports 3000 or 443 to the internet. Anyone who can reach the app can read your tracker credentials and change its settings. If you need remote access, put it behind a VPN or an authenticating reverse proxy.
 
 Port 6881 (TCP and UDP) is different: it is the BitTorrent port that other peers connect to, so forward it on your router to make seeding work well. Use the same number inside and outside the container, because the app announces its own port to trackers.
+
+### Building Docker image from source
+
+1. Clone the repo
+```bash
+git clone https://github.com/torrentstream/torrent-stream.git
+```
+
+2. Edit the `.env` file as you need
+3. Start with Docker Compose:
+```bash
+docker compose up -d
+```
 
 ## How to install the addon
 
@@ -104,6 +149,7 @@ The application itself only reads these environment variables:
 | ACME_EMAIL     | Email for the certificate accounts; adds ZeroSSL as a fallback to Let's Encrypt.     | -                                            |
 | ENCRYPTION_KEY | Long random key used to encrypt stream URLs.                                         | Development fallback                         |
 | CONFIG_PATH    | Directory containing `config.json`, resumable torrent records, and torrent metainfo. | `/config`                                    |
+| DATA_PATH      | Default torrent storage path, used until another one is saved in the settings.       | `/data`                                      |
 
 Use `/config` and the configured torrent storage path (default `/data`) with
 persistent volumes when durable configuration or file storage is desired, and
