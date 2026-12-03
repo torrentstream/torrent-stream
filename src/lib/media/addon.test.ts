@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import {
 	addonCatalogs,
 	catalogWindow,
+	fetchCatalog,
 	metaPreview,
 	parseCatalogPath,
 	showVideos,
@@ -169,4 +170,57 @@ test("describes titles and episodes as Stremio lists them", () => {
 			"tt1234567:1:2 2. epizód 2020-05-08T00:00:00.000Z",
 		],
 	);
+});
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+	globalThis.fetch = realFetch;
+});
+
+test("leaves watched titles out of lists, not out of search", async () => {
+	const looked: string[] = [];
+	globalThis.fetch = (async (input: URL) => {
+		const path = input.pathname;
+		const id = path.match(/^\/3\/movie\/(\d+)\/external_ids$/)?.[1];
+		if (id) looked.push(id);
+		const body = id
+			? { imdb_id: `tt000000${id}` }
+			: path.includes("/genre/")
+				? { genres: [] }
+				: {
+						page: 1,
+						total_pages: 1,
+						results: [1, 2, 3].map((item) => ({
+							id: item,
+							title: `Film ${item}`,
+							release_date: "2020-01-01",
+							overview: "Leírás",
+						})),
+					};
+		return new Response(JSON.stringify(body));
+	}) as typeof fetch;
+	const hidden = (_type: string, id: number) => id === 2;
+	const list = await fetchCatalog(
+		"movie",
+		{ id: "popular", skip: 0 },
+		"hu",
+		"KEY",
+		"2026-01-01",
+		hidden,
+	);
+	assert.deepEqual(
+		list.map((title) => title.id),
+		["tt0000001", "tt0000003"],
+	);
+	// Watched titles are not looked up at all.
+	assert.deepEqual(looked, ["1", "3"]);
+	const search = await fetchCatalog(
+		"movie",
+		{ id: "search", search: "film", skip: 0 },
+		"hu",
+		"KEY",
+		"2026-01-01",
+		hidden,
+	);
+	assert.equal(search.length, 3);
 });

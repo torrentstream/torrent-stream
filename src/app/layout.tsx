@@ -38,7 +38,8 @@ export default async function RootLayout({
 	// fresh install has none: the first is added in the profile picker.
 	const profiles = listProfiles();
 	const profileId = await requestProfileId();
-	const { language, continueWatchingDays } = getRuntimeConfig(profileId).config;
+	const { language, continueWatchingDays, hideWatched } =
+		getRuntimeConfig(profileId).config;
 	// Trakt's news first, unless it is slow to answer.
 	// The browser asks again for what a slow one brings in.
 	const traktPending =
@@ -56,6 +57,7 @@ export default async function RootLayout({
 								initialProfileId={profileId}
 								initialWatch={watch}
 								continueWatchingDays={continueWatchingDays}
+								hideWatched={hideWatched}
 								traktPending={traktPending}
 							>
 								<NavigationBar initialTorrentCount={await getTorrentCount()} />

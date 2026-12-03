@@ -238,6 +238,8 @@
 	"Enter this code on Trakt to log in.": "Enter this code on Trakt to log in.",
 	"Waiting for the code to be entered…": "Waiting for the code to be entered…",
 	"Hide titles from Continue watching after this many days without playing. 0 never hides them.": "Hide titles from Continue watching after this many days without playing. 0 never hides them.",
+	"Hide watched titles": "Hide watched titles",
+	"Leave watched movies, and shows with every aired episode watched, out of browsing and the Stremio addon's catalogs. Search still finds them.": "Leave watched movies, and shows with every aired episode watched, out of browsing and the Stremio addon's catalogs. Search still finds them.",
 	"days": "days",
 	"Importing the Trakt watch history…": "Importing the Trakt watch history…",
 	"seconds": "seconds",

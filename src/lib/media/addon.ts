@@ -258,14 +258,19 @@ export function metaPreview(
 	};
 }
 
-/** The titles of a catalog from `path.skip` on, as Stremio lists them. */
+/**
+ * The titles of a catalog from `path.skip` on, as Stremio lists them. Those
+ * `hidden` says were watched are left out, but not from search.
+ */
 export async function fetchCatalog(
 	type: AddonType,
 	path: CatalogPath,
 	language: Language,
 	apiKey: string,
 	cutoff: string,
+	hidden?: (type: MediaType, id: number) => boolean,
 ): Promise<MetaPreview[]> {
+	const hide = path.id === "search" ? undefined : hidden;
 	const kind = mediaType(type);
 	const genres = await fetchGenres(type, language, apiKey);
 	let genre = "";
@@ -297,16 +302,18 @@ export async function fetchCatalog(
 				url,
 				language,
 			);
-			const released = releasedTitles(data, kind, cutoff);
+			const shown = releasedTitles(data, kind, cutoff).results.filter(
+				(title) => !hide?.(kind, title.id),
+			);
 			const ids = await Promise.all(
-				released.results.map((title) => imdbId(kind, title.id, apiKey)),
+				shown.map((title) => imdbId(kind, title.id, apiKey)),
 			);
 			return {
-				items: released.results.flatMap((title, index) => {
+				items: shown.flatMap((title, index) => {
 					const id = ids[index];
 					return id ? [metaPreview(title, id, type, genres)] : [];
 				}),
-				totalPages: released.total_pages,
+				totalPages: Math.min(data.total_pages, 500),
 			};
 		},
 		(title) => title.id,

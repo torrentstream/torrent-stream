@@ -238,6 +238,8 @@
 	"Enter this code on Trakt to log in.": "Add meg ezt a kódot a Trakton a bejelentkezéshez.",
 	"Waiting for the code to be entered…": "Várakozás a kód megadására…",
 	"Hide titles from Continue watching after this many days without playing. 0 never hides them.": "Az ennyi napja nem nézett címek kikerülnek a Nézd tovább sorból. 0 esetén mind megmarad.",
+	"Hide watched titles": "Megnézett címek elrejtése",
+	"Leave watched movies, and shows with every aired episode watched, out of browsing and the Stremio addon's catalogs. Search still finds them.": "A megnézett filmek és azok a sorozatok, amelyeknek minden megjelent részét láttad, nem jelennek meg a böngészésben és a Stremio kiegészítő katalógusaiban. A keresés továbbra is megtalálja őket.",
 	"days": "nap",
 	"Importing the Trakt watch history…": "A Trakt megtekintési előzmények importálása…",
 	"seconds": "másodperc",

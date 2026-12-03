@@ -53,6 +53,8 @@ interface ProfileContextValue {
 	watch: WatchState;
 	/** Days back "Continue watching" reaches; 0 for no limit. */
 	continueWatchingDays: number;
+	/** Watched titles are left out of browsing. */
+	hideWatched: boolean;
 	saveProgress: (input: ProgressInput) => Promise<void>;
 	clearWatched: (type: WatchType, id: number, episode?: EpisodeRef) => void;
 	hideTitle: (type: WatchType, id: number) => void;
@@ -85,6 +87,7 @@ export function ProfileProvider({
 	initialProfileId,
 	initialWatch,
 	continueWatchingDays,
+	hideWatched,
 	traktPending,
 	children,
 }: {
@@ -92,6 +95,7 @@ export function ProfileProvider({
 	initialProfileId?: string;
 	initialWatch?: WatchState;
 	continueWatchingDays: number;
+	hideWatched: boolean;
 	/** A Trakt sync was still going when the server rendered the page. */
 	traktPending: boolean;
 	children: React.ReactNode;
@@ -179,6 +183,7 @@ export function ProfileProvider({
 			setPickerOpen,
 			watch,
 			continueWatchingDays,
+			hideWatched,
 			// Applied as the server applies it, after the same checks.
 			saveProgress: async (progress) => {
 				const input = parseProgressInput(progress);
@@ -225,6 +230,7 @@ export function ProfileProvider({
 			pickerRequired,
 			watch,
 			continueWatchingDays,
+			hideWatched,
 			change,
 		],
 	);

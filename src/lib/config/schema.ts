@@ -89,6 +89,8 @@ export interface RuntimeConfig {
 	tmdbApiKey: string;
 	/** Days back "Continue watching" reaches; 0 for no limit. */
 	continueWatchingDays: number;
+	/** Leaves watched titles out of browsing and the add-on's catalogs. */
+	hideWatched: boolean;
 	opensubtitles: {
 		apiKey: string;
 		username: string;
@@ -148,6 +150,7 @@ export function createDefaultRuntimeConfig(dataPath = "/data"): RuntimeConfig {
 		},
 		tmdbApiKey: "",
 		continueWatchingDays: 30,
+		hideWatched: false,
 		opensubtitles: {
 			apiKey: "",
 			username: "",
@@ -389,6 +392,7 @@ export function parseRuntimeConfig(
 			defaults.continueWatchingDays,
 			{ integer: true },
 		),
+		hideWatched: boolean(root.hideWatched, defaults.hideWatched),
 		opensubtitles: {
 			apiKey: string(opensubtitles.apiKey, "").trim(),
 			username: string(opensubtitles.username, "").trim(),
