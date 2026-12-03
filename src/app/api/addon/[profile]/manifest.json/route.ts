@@ -10,13 +10,12 @@ export async function GET(
 	context: RouteContext<"/api/addon/[profile]/manifest.json">,
 ) {
 	const { profile } = await context.params;
-	const found = getProfile(profile);
-	if (!found)
+	if (!getProfile(profile))
 		return NextResponse.json({ error: "Unknown profile." }, { status: 404 });
 	return NextResponse.json({
 		id: `community.torrent-stream.${profile}`,
 		version: "2.0.0",
-		name: `Torrent Stream (${found.name})`,
+		name: "Torrent Stream",
 		description:
 			"This addon enables Stremio to stream movies and shows from torrents",
 		//"icon": "URL to 256x256 monochrome png icon",
