@@ -154,10 +154,13 @@ function Autostart-On {
 	New-Item -ItemType Directory -Force -Path $Logs | Out-Null
 	$vbs = Join-Path $Root "autostart.vbs"
 	$command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ""$App\scripts\torrent-stream.ps1"" serve"
+	# VBScript escapes a quote inside a string by doubling it. Doubled here,
+	# not inside the expandable string below, where "" would be read as one ".
+	$vbsCommand = $command.Replace('"', '""')
 	Set-Content -Path $vbs -Encoding ASCII -Value @(
 		"Set shell = CreateObject(""WScript.Shell"")",
 		"shell.Environment(""Process"")(""TORRENT_STREAM_HOME"") = ""$Root""",
-		"WScript.Quit shell.Run(""$($command.Replace('"', '""'))"", 0, True)"
+		"WScript.Quit shell.Run(""$vbsCommand"", 0, True)"
 	)
 	$action = New-ScheduledTaskAction -Execute "wscript.exe" -Argument "`"$vbs`""
 	$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
