@@ -11,6 +11,7 @@ export const providerIds = [
 ] as const satisfies readonly ProviderId[];
 
 export const searchSortCriteria = [
+	"resolution",
 	"quality",
 	"seeds",
 	"language",
@@ -222,22 +223,26 @@ function transferLimit(value: unknown, fallback: number) {
 	return number(value, fallback, { min: -1, integer: true });
 }
 
-function parseOrder<T extends string>(
+/**
+ * A saved order keeps its known items in place; items it does not list, such
+ * as ones added since it was saved, follow in their default order.
+ */
+export function parseOrder<T extends string>(
 	value: unknown,
 	allowed: readonly T[],
 	fallback: readonly T[],
 ) {
-	if (
-		!Array.isArray(value) ||
-		value.length !== allowed.length ||
-		!value.every(
-			(item) => typeof item === "string" && allowed.includes(item as T),
-		) ||
-		new Set(value).size !== allowed.length
-	) {
-		return [...fallback];
-	}
-	return [...value] as T[];
+	if (!Array.isArray(value)) return [...fallback];
+	const saved = [
+		...new Set(
+			value.filter(
+				(item): item is T =>
+					typeof item === "string" && allowed.includes(item as T),
+			),
+		),
+	];
+	if (saved.length === 0) return [...fallback];
+	return [...saved, ...fallback.filter((item) => !saved.includes(item))];
 }
 
 export function parseRuntimeConfig(

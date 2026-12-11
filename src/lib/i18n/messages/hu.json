@@ -156,6 +156,7 @@
 	"Could not reach the movie catalog. Try again.": "Nem sikerült elérni a filmkatalógust. Próbáld újra.",
 	"memory": "memória",
 	"file": "fájl",
+	"Resolution": "Felbontás",
 	"Quality": "Minőség",
 	"Seeds": "Seedek",
 	"Provider": "Szolgáltató",

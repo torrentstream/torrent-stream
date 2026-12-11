@@ -62,6 +62,39 @@ export const formatStrings: { [key in TorrentFormat]: string } = {
 	[TorrentFormat.Xvid]: "Xvid",
 };
 
+/**
+ * A stream's resolution, lowest first. Cams and screeners, and releases of
+ * unknown quality, come below every resolution, as they do by quality.
+ */
+export enum Resolution {
+	Unknown = 0,
+	Cam = 1,
+	/** No resolution tag, such as a DVD rip. */
+	SD = 2,
+	"720p" = 3,
+	"1080p" = 4,
+	"4K" = 5,
+}
+
+export function getResolution(formats: readonly TorrentFormat[]) {
+	if (
+		formats.every(
+			(format) =>
+				format === TorrentFormat.Unknown || encodingFormats.has(format),
+		)
+	)
+		return Resolution.Unknown;
+	if (
+		formats.includes(TorrentFormat.Cam) ||
+		formats.includes(TorrentFormat.Screener)
+	)
+		return Resolution.Cam;
+	if (formats.includes(TorrentFormat["4K"])) return Resolution["4K"];
+	if (formats.includes(TorrentFormat["1080p"])) return Resolution["1080p"];
+	if (formats.includes(TorrentFormat["720p"])) return Resolution["720p"];
+	return Resolution.SD;
+}
+
 // A trailing ".ts" is the MPEG-TS container, not a telesync tag. Matched
 // case-sensitively: a torrent name ending in an upper-case ".TS" is a telesync.
 const videoExtension = /\.(?:ts|m2ts|mts|mkv|mp4|m4v|avi|mov|wmv|webm|mpe?g)$/;

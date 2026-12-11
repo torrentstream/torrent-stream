@@ -64,3 +64,38 @@ describe("server and profile settings", () => {
 		);
 	});
 });
+
+describe("saved orders", () => {
+	it("keep their order and get new criteria at the end", () => {
+		const config = parseRuntimeConfig({
+			search: { sortPriority: ["language", "quality", "seeds", "provider"] },
+		});
+		assert.deepEqual(config.search.sortPriority, [
+			"language",
+			"quality",
+			"seeds",
+			"provider",
+			"resolution",
+		]);
+	});
+
+	it("drop unknown and repeated items", () => {
+		const config = parseRuntimeConfig({
+			search: { sortPriority: ["seeds", "bogus", "seeds", "resolution"] },
+		});
+		assert.deepEqual(config.search.sortPriority, [
+			"seeds",
+			"resolution",
+			"quality",
+			"language",
+			"provider",
+		]);
+	});
+
+	it("put resolution first by default", () => {
+		assert.equal(
+			createDefaultRuntimeConfig().search.sortPriority[0],
+			"resolution",
+		);
+	});
+});

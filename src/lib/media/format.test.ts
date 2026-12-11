@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getFormats, TorrentFormat } from "./format";
+import { getFormats, getResolution, Resolution, TorrentFormat } from "./format";
 
 test("an MPEG-TS file extension is not a telesync tag", () => {
 	const { formats, score } = getFormats("Show.S01E01.1080p.HDTV.ts");
@@ -65,3 +65,16 @@ for (const [name, formats, score] of regressions) {
 		assert.equal(result.score, score);
 	});
 }
+
+test("the resolution follows the resolution tag, not the source", () => {
+	const resolution = (name: string) => getResolution(getFormats(name).formats);
+	assert.equal(resolution("Movie.2160p.WEB-DL"), Resolution["4K"]);
+	assert.equal(resolution("Movie.BD50"), Resolution["4K"]);
+	assert.equal(resolution("Movie.1080p.BluRay.Remux"), Resolution["1080p"]);
+	assert.equal(resolution("Movie.720p.HDTV"), Resolution["720p"]);
+	assert.equal(resolution("Movie.DVDRip"), Resolution.SD);
+	assert.equal(resolution("Movie.2160p.HDCAM"), Resolution.Cam);
+	assert.equal(resolution("Movie.1080p.WEBSCR"), Resolution.Cam);
+	assert.equal(resolution("Movie"), Resolution.Unknown);
+	assert.equal(getResolution([TorrentFormat.HEVC]), Resolution.Unknown);
+});

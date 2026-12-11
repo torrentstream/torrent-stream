@@ -22,6 +22,8 @@ function sortCriterionLabel(
 	criterion: SearchSortCriterion,
 ) {
 	switch (criterion) {
+		case "resolution":
+			return t("Resolution");
 		case "quality":
 			return t("Quality");
 		case "seeds":
@@ -223,73 +225,77 @@ export function SearchCard({
 					))}
 				</div>
 			</div>
-			<div>
-				<div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-					<span id="autoplay-quality" className="text-sm font-medium">
-						{t("Auto-play quality")}
-					</span>
-					<fieldset aria-labelledby="autoplay-quality" className="flex gap-2">
-						<Chip
-							small
-							selected={config.search.autoplayHdr}
-							onClick={() =>
-								update((next) => {
-									next.search.autoplayHdr = !next.search.autoplayHdr;
-								})
-							}
-						>
-							{formatStrings[TorrentFormat.HDR]}
-						</Chip>
-						<Chip
-							small
-							selected={config.search.autoplayRemux}
-							onClick={() =>
-								update((next) => {
-									next.search.autoplayRemux = !next.search.autoplayRemux;
-								})
-							}
-						>
-							{formatStrings[TorrentFormat.Remux]}
-						</Chip>
-					</fieldset>
+			{/* On narrow screens HDR and Remux go under the slider. */}
+			<div className="grid items-center gap-x-2 sm:grid-cols-[1fr_auto]">
+				<span id="autoplay-quality" className="mb-2 text-sm font-medium">
+					{t("Auto-play quality")}
+				</span>
+				<div className="sm:col-span-2">
+					<Slider
+						aria-labelledby="autoplay-quality"
+						min={0}
+						max={autoplayQualities.length - 1}
+						step={1}
+						value={autoplayQualities.indexOf(config.search.autoplayMaxQuality)}
+						onValueChange={(value) =>
+							update((next) => {
+								next.search.autoplayMaxQuality =
+									autoplayQualities[value as number];
+							})
+						}
+						getAriaValueText={(_, value) =>
+							autoplayQualityLabels[autoplayQualities[value]]
+						}
+					/>
+					{/* Each label sits under its step; the chosen one stands out. */}
+					<div
+						aria-hidden="true"
+						className="relative mt-1 h-4 text-xs text-muted-foreground"
+					>
+						{autoplayQualities.map((quality, index) => {
+							const last = autoplayQualities.length - 1;
+							return (
+								<span
+									key={quality}
+									// The thumb's center runs 8px in from each end.
+									style={{
+										left: `calc(8px + (100% - 16px) * ${index / last})`,
+									}}
+									className={`absolute top-0 ${index === 0 ? "-translate-x-2" : index === last ? "-translate-x-[calc(100%-8px)]" : "-translate-x-1/2"} ${quality === config.search.autoplayMaxQuality ? "font-semibold text-foreground" : ""}`}
+								>
+									{autoplayQualityLabels[quality]}
+								</span>
+							);
+						})}
+					</div>
 				</div>
-				<Slider
+				<fieldset
 					aria-labelledby="autoplay-quality"
-					min={0}
-					max={autoplayQualities.length - 1}
-					step={1}
-					value={autoplayQualities.indexOf(config.search.autoplayMaxQuality)}
-					onValueChange={(value) =>
-						update((next) => {
-							next.search.autoplayMaxQuality =
-								autoplayQualities[value as number];
-						})
-					}
-					getAriaValueText={(_, value) =>
-						autoplayQualityLabels[autoplayQualities[value]]
-					}
-				/>
-				{/* Each label sits under its step; the chosen one stands out. */}
-				<div
-					aria-hidden="true"
-					className="relative mt-1 h-4 text-xs text-muted-foreground"
+					className="mt-3 flex gap-2 sm:col-start-2 sm:row-start-1 sm:mt-0 sm:mb-2"
 				>
-					{autoplayQualities.map((quality, index) => {
-						const last = autoplayQualities.length - 1;
-						return (
-							<span
-								key={quality}
-								// The thumb's center runs 8px in from each end.
-								style={{
-									left: `calc(8px + (100% - 16px) * ${index / last})`,
-								}}
-								className={`absolute top-0 ${index === 0 ? "-translate-x-2" : index === last ? "-translate-x-[calc(100%-8px)]" : "-translate-x-1/2"} ${quality === config.search.autoplayMaxQuality ? "font-semibold text-foreground" : ""}`}
-							>
-								{autoplayQualityLabels[quality]}
-							</span>
-						);
-					})}
-				</div>
+					<Chip
+						small
+						selected={config.search.autoplayHdr}
+						onClick={() =>
+							update((next) => {
+								next.search.autoplayHdr = !next.search.autoplayHdr;
+							})
+						}
+					>
+						{formatStrings[TorrentFormat.HDR]}
+					</Chip>
+					<Chip
+						small
+						selected={config.search.autoplayRemux}
+						onClick={() =>
+							update((next) => {
+								next.search.autoplayRemux = !next.search.autoplayRemux;
+							})
+						}
+					>
+						{formatStrings[TorrentFormat.Remux]}
+					</Chip>
+				</fieldset>
 			</div>
 		</Section>
 	);

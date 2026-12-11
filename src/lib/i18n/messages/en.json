@@ -156,6 +156,7 @@
 	"Could not reach the movie catalog. Try again.": "Could not reach the movie catalog. Try again.",
 	"memory": "memory",
 	"file": "file",
+	"Resolution": "Resolution",
 	"Quality": "Quality",
 	"Seeds": "Seeds",
 	"Provider": "Provider",

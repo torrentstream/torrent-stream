@@ -4,7 +4,7 @@ import { isProviderEnabled } from "@/lib/config/schema";
 import { encryptText } from "@/lib/encryption";
 import { logger } from "@/lib/logging/logger";
 import { getReadableSize } from "@/lib/media/file";
-import { getFormats, TorrentFormat } from "@/lib/media/format";
+import { getFormats, getResolution, TorrentFormat } from "@/lib/media/format";
 import {
 	getTorrentInfo,
 	type TorrentFileInfo,
@@ -16,6 +16,7 @@ import { pickAutoplay } from "./autoplay";
 import { TorrentCategory } from "./provider";
 import { providers } from "./provider-registry";
 import type { TorrentSearchResult } from "./result";
+import { streamComparator } from "./sort";
 
 /**
  * The subtitle files of a torrent that go with a movie or episode: a pack's
@@ -115,33 +116,7 @@ export async function getStremioStreams(
 		autoplayHdr,
 		autoplayRemux,
 	} = getRuntimeConfig().config.search;
-	const languagePriority = new Map(
-		languages.map((language, index) => [language, index]),
-	);
-	const providerPriority = new Map<string, number>(
-		providerOrder.map((provider, index) => [provider, index]),
-	);
-
-	streams.sort((a, b) => {
-		for (const criterion of sortPriority) {
-			let difference = 0;
-			if (criterion === "quality" && a.score !== b.score) {
-				difference = b.score - a.score;
-			} else if (criterion === "provider") {
-				difference =
-					(providerPriority.get(a.provider) ?? providerOrder.length) -
-					(providerPriority.get(b.provider) ?? providerOrder.length);
-			} else if (criterion === "language") {
-				difference =
-					(languagePriority.get(a.language) ?? languages.length) -
-					(languagePriority.get(b.language) ?? languages.length);
-			} else if (criterion === "seeds") {
-				difference = b.seeds - a.seeds;
-			}
-			if (difference !== 0 && !Number.isNaN(difference)) return difference;
-		}
-		return 0;
-	});
+	streams.sort(streamComparator(sortPriority, languages, providerOrder));
 
 	return {
 		streams: streams.map(({ stream }) => stream),
@@ -252,6 +227,11 @@ async function getStreamsFromTorrent(
 
 		const score = Math.max(torrentScore, fileScore);
 		const quality = fileScore > torrentScore ? fileQuality : torrentQuality;
+		// From the same name as the score, so that sorting by resolution
+		// first ranks as sorting by quality does.
+		const resolution = getResolution(
+			fileScore > torrentScore ? fileFormats : torrentFormats,
+		);
 		// A pack named without a quality is as good as its files say.
 		const known = [...new Set([...torrentFormats, ...fileFormats])].filter(
 			(format) => format !== TorrentFormat.Unknown,
@@ -299,6 +279,7 @@ async function getStreamsFromTorrent(
 			formats,
 			quality,
 			score,
+			resolution,
 			provider: torrent.provider,
 			language: torrent.language.code,
 			seeds: torrent.seeds ?? 0,
